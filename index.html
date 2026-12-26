@@ -753,7 +753,7 @@ q.id = id; q.code = t.code; q.band = t.band; q.skill = t.skill; q.tier = Math.mi
   put(28, 25, 11, 15, '-'); put(29, 26, 9, 13, '.');
   put(31, 30, 5, 5, 'S'); put(32, 29, 3, 7, 'S'); put(30, 31, 7, 3, 'S');
   put(28, 32, 2, 1, '-'); put(37, 32, 2, 1, '-');
-  tree(29.8, 27); tree(37.2, 27); tree(29.8, 38.1); tree(31.2, 38.3); bush(31, 28.4); bush(36, 28.4); bush(30.5, 36.2);
+  tree(29.8, 27); tree(37.2, 27); tree(29.8, 38.1); tree(30.7, 38.3); bush(31, 28.4); bush(36, 28.4); bush(30.5, 36.2);
   prop('bench', 33.5, 27.6, 20, false, true, 0); prop('bench', 30, 34.9, 20, false, true, DOWN); prop('bench', 37.2, 30, 20, false, true, DOWN);
   prop('flag', 33.5, 26.5, 10, true, false);
   for (i = 0; i < 6; i++) prop('duck', 31.6 + (i * 1.37) % 3.9, 30.6 + (i * 1.9) % 3.8, 12, false, false, i);
@@ -3669,19 +3669,23 @@ if (MT.map && MT.rng) root.setTimeout(bit, 0);
   var footAt = 0;
   function footNow(ask, snap, dt, short) { var f = ask && ask.phase !== 'slide' && short ? 0 : D.foot || 0; footAt = snap ? f : footAt + (f - footAt) * (1 - Math.exp(-dt * 6.5)); return footAt; }
   // Outside the yard and heading away from it, the stop doesn't get the camera: a finger held that way would end up on the truck and stop it.
-  var gone = false;
-  function leaving(tr, y) {
+  var gone = false, facing = 0;   // back to the stop's view only after facing it for a while: donuts don't rock the picture
+  function leaving(tr, y, dt) {
     var dx = y.x + y.w / 2 - tr.x, dy = y.y + y.h / 2 - tr.y, d = Math.sqrt(dx * dx + dy * dy) || 1, k = (Math.cos(tr.a || 0) * dx + Math.sin(tr.a || 0) * dy) / d;
-    if (tr.x > y.x - 32 && tr.x < y.x + y.w + 32 && tr.y < y.y + y.h + 32) return (gone = false);   // in the yard or in a doorway
-    return (gone = gone ? k < 0.2 : k < -0.05);
+    if (tr.x > y.x - 32 && tr.x < y.x + y.w + 32 && tr.y < y.y + y.h + (gone ? -140 : 32)) return (gone = false);   // in the yard or in a doorway
+    facing = k > 0.2 ? facing + dt : 0;
+    return (gone = gone ? facing < 1.8 : k < -0.05);
   }
+  // On an upright screen the stop view drops the truck, and a finger held still beside it would steer it off the road and in. So a truck
+  // driving by keeps the plain view until it's in the yard or its nose points at the doors.
+  function passing(tr, yd, w, h) { return h > w && Math.sin(tr.a || 0) > -0.5 && (tr.x < yd.x || tr.x > yd.x + yd.w || tr.y > yd.y + yd.h); }
   function camera(tr, dt, ask, snap) {
     var v = D.view, w = D.cssW, h = D.cssH, top = strip(ask), big = w >= 900 && h >= 560, down = Math.sin(tr.a || 0) >= 0.3, foot = footNow(ask, snap, dt, !big && w > h && !down), room = h - top - foot, z = D.baseZoom(w, h), tx, ty, b, low, l, k, m, mx, my;
     tx = (tr.vx || 0) * 0.5; ty = (tr.vy || 0) * 0.5; l = Math.sqrt(tx * tx + ty * ty); if (l > 160) { tx *= 160 / l; ty *= 160 / l; }
     // the look-ahead never pushes the truck out of the middle of a small screen
     tx = clamp(tx, -w / z * 0.22, w / z * 0.22); ty = clamp(ty, -room / z * 0.22, room / z * 0.22);
-    if (ask && ask.phase !== 'slide' && tr.y > ask.site.bays[0].y - 40 && !leaving(tr, ask.site.yard) && MT.dist(tr.x, tr.y, clamp(tr.x, ask.site.yard.x, ask.site.yard.x + ask.site.yard.w), clamp(tr.y, ask.site.yard.y, ask.site.yard.y + ask.site.yard.h)) < 10 * T) {
-      b = askBox(ask, tr); low = big ? (ask.load ? 0.6 : tr.y > ask.site.yard.y + ask.site.yard.h + 40 ? 0.58 : 0.72) : ask.load && w > h ? 0.38 : 0.45; z = clamp(Math.min(w / b.w, (room - (tr.y > ask.site.yard.y + ask.site.yard.h ? 60 : 0)) / b.h), low, z);
+    if (ask && ask.phase !== 'slide' && tr.y > ask.site.bays[0].y - 40 && !leaving(tr, ask.site.yard, dt) && !passing(tr, ask.site.yard, w, h) && MT.dist(tr.x, tr.y, clamp(tr.x, ask.site.yard.x, ask.site.yard.x + ask.site.yard.w), clamp(tr.y, ask.site.yard.y, ask.site.yard.y + ask.site.yard.h)) < 10 * T) {
+      b = askBox(ask, tr); low = big ? (tr.y > ask.site.yard.y + ask.site.yard.h + 40 ? (ask.load ? 0.5 : 0.58) : ask.load ? 0.6 : 0.72) : ask.load && w > h ? 0.38 : 0.45; z = clamp(Math.min(w / b.w, (room - (tr.y > ask.site.yard.y + ask.site.yard.h ? 60 : 0)) / b.h), low, z);
       tx = b.x + b.w / 2 - tr.x; ty = b.y + b.h / 2 - tr.y;
       mx = Math.max(0, w / z / 2 - 60); my = Math.max(0, room / z / 2 - 60); b = ask.site.yard;
       // facing down: glass left under the truck to steer with, and more in the corner where the horn sits. Facing the doors: the signs come first
@@ -3701,10 +3705,10 @@ if (MT.map && MT.rng) root.setTimeout(bit, 0);
 
   // ---------- slow tablets ----------
   var first = 0, last = 0, sum = 0, cnt = 0, smooth = 0, ups = 0;
-  function pace() {   // down a step after 60 slow frames; back up after 5 smooth seconds, twice at most, so it never flips back and forth
+  function pace() {   // down a step after 60 slow frames or 1.5 seconds of really slow ones; back up after 5 smooth seconds, twice at most, so it never flips back and forth
     var n = now(), d = n - last; last = n; if (!first) { first = n; return; }
     if (n - first < 2000 || d > 250 || d <= 0) return;
-    slow += (d - slow) * 0.1; sum += d; cnt++; if (cnt < 60) return;
+    slow += (d - slow) * 0.1; sum += d; cnt++; if (cnt < 60 && (sum < 1500 || cnt > 21)) return;
     d = sum / cnt; smooth = d < 24 ? smooth + sum : 0; sum = 0; cnt = 0;
     if (d > 36 && MT.quality > 0) shift(-1); else if (smooth >= 5000 && MT.quality < 2 && ups < 2) { ups++; shift(1); }
   }
@@ -3749,7 +3753,7 @@ if (MT.map && MT.rng) root.setTimeout(bit, 0);
     ctx.save(); ctx.translate(w / 2, h * 0.45); ctx.rotate(secs * 4); for (i = 0; i < 10; i++) { ctx.rotate(PI / 5); rect(ctx, 36, -7, 14, 14, '#15110d'); } dot(ctx, 0, 0, 43, '#15110d'); dot(ctx, 0, 0, 24, '#c9c2b4'); for (i = 0; i < 5; i++) { ctx.rotate(PI * 0.4); dot(ctx, 14, 0, 4, '#3a2712'); } ctx.restore();
     text(ctx, 'Starting her up...', w / 2, h * 0.45 + 84, 24, '#f6e7c4');
   };
-  D.jump = function () { ready = false; };   // after moving the truck far in one go
+  D.jump = function () { ready = gone = false; facing = 0; };   // after moving the truck far in one go
   // The whole map, small, for checks. Give the canvas any size with the map's 4:3 shape.
   D.whole = function (canvas, game) {
     var c = canvas.getContext('2d'), s = Math.min(canvas.width / (MT.map.W * T), canvas.height / (MT.map.H * T)), x, y, i;
@@ -3898,7 +3902,7 @@ if (MT.map && MT.rng) root.setTimeout(bit, 0);
     var hi = tier === 1 ? 5 : tier === 2 ? 10 : 20, a = tier === 1 ? MT.int(2, 5, rng) : tier === 2 ? MT.int(6, 10, rng) : MT.int(11, 20, rng), b, s, up = rng() < 0.5, r;
     b = tier === 1 ? MT.int(1, a - 1, rng) : Math.max(1, a - MT.int(1, hi === 10 ? 5 : 8, rng)); s = MT.shuffle([a, b], rng); r = up ? a : b; var l = line(up ? BIG : SMALL, rng);
     return done({ask: l.t, data: {nums: s, want: up ? 'greater' : 'less'},
-      hint: up ? 'Greater means more. Count up. Which one do you say last?' : 'Less means not as many. Count up. Which one do you say first?', hint2: 'Count up out loud. The ' + (up ? 'second' : 'first') + ' one you say is ' + (up ? 'greater.' : 'less.')},
+      hint: up ? 'Greater means more. Count up. Which one do you say last?' : 'Less means not as many. Count up. Which one do you say first?', hint2: 'Count up out loud. The sign you get to ' + (up ? 'last is greater.' : 'first is less.')},
       pictures(s, r, function (n) { return {label: String(n)}; }), l);
   });
 
@@ -4078,7 +4082,7 @@ hint: d > 0 ? 'The ones stay the same. Go up by just one ten.' : 'The ones stay 
 hint2: n < 10 ? 'Start at ' + n + '. Put one ten with it.' : r < 10 ? n + ' is one ten and some more. Take the ten away.' : n + ' is ' + many(ten, 'ten') + (n % 10 ? ' and ' + n % 10 : '') + (d > 0 ? '. Put one more ten with it.' : '. Take one ten away.')},
 signs(r, [n - d, n + d / 10, r + 1, r - 1, r + d], 3, same, [1, 10, 2, 11], 1, 120, rng), tpl);   // the other way, one instead of ten, one off, a ten too far
 });
-var ADD = ['Load {a crate}, then {b} more. Take the door with the full load.|crates|bakery warehouse', 'Haul {a bag of feed} and {b bag of seed}. Find how many bags in all.|feed', 'You are at mile {a}. Drive {b} more miles. Park there.|miles|fork gas',
+var ADD = ['Load {a crate}, then {b} more. Take the door with the full load.|crates|bakery warehouse', 'Haul {a bag of feed} and {b bag of seed}. Find how many bags in all.|feed', 'You are at mile {a}. Drive {b mile} more. Park there.|miles|fork gas',
 'The shop has {a tire}. It gets {b} more. Find how many tires now.|tires', 'Stack {a hay bale}, then {b} more. Find how many bales in all.|hay', 'Pump {a gallon}, then {b} more. Find what the pump says.|fuel|gas',
 'Haul {a box of rolls} and {b box of buns}. Find how many in all.|bread', 'Set out {a cone}, then {b} more. Find how many cones in all.|cones'];
 add('1.add', '1.3(D)', 'addsub', 'apply basic fact strategies to add and subtract within 20, including making 10 and decomposing a number leading to a 10',
@@ -5952,7 +5956,7 @@ w    = which way it last moved (1 or -1), for the grown-ups screen; g:1 = a grow
 A ladder rests (left out of the draw, place kept) while even its lowest band is above the kid's usual band.
 Beside them: from (starting band), at (jobs done at the start), last (last two ladders), type (last type asked), bag (turns left this round).
 When the kid picked the place by tapping a truck: tap:1, six = first tries so far, a fresh six each time until 8 jobs are done, and say:1 while jobs
-are read aloud whatever the band (3 jobs, then until sure:1, a six with 3 hits or more). dry = jobs since one with a crate stop. low = bands taken off since (then every job is read aloud), stop:1 = the rest of the job that brought it down doesn't count.
+are read aloud whatever the band (3 jobs, then until sure:1, a six with 5 hits or more). dry = jobs since one with a crate stop. low = bands taken off since (then every job is read aloud), stop:1 = the rest of the job that brought it down doesn't count.
 Others loop over MT.nudge.SKILLS, read with .at() and change with .move(). */
 (function (root) {
 var MT = root.MT = root.MT || {};
@@ -6028,7 +6032,7 @@ if (l >= 4 && s.from > 0) {
 n = N.start(s.from < 3 ? 'PK' : String(s.from - 2), 'kid'); n.low = (s.low || 0) + s.from - n.from; n.stop = 1; n.last = s.last || []; n.type = s.type || '';
 for (i = 0; i < N.SKILLS.length; i++) { k = N.SKILLS[i]; a = n[k]; b = s[k]; a.w = -1; if (b.b < a.b || (b.b === a.b && b.t < a.t)) { a.b = b.b; a.t = b.t; } }   // never up
 for (k in s) delete s[k]; for (k in n) s[k] = n[k];
-} else if (l >= 4) delete s.six; else if (s.six.length >= 6) { s.six = []; s.sure = 1; }
+} else if (l >= 4) delete s.six; else if (s.six.length >= 6) { s.six = []; if (l < 2) s.sure = 1; }
 }
 N.setPlace = function (save, place, by) {
 var fresh = !save.skills || (save.jobs || 0) < 3 || by === 'grownup'; if (fresh && (save.place !== place || !save.skills || by === 'grownup')) save.skills = N.start(place, by);
@@ -6073,9 +6077,10 @@ x = s.dry >= 6 && crates(s, pool, rng) || draw(s, pool, rng); rung = x.l[x.e.r];
 types = MT.shuffle(rung.types, rng);
 i = types.indexOf('5.compare'); if (i >= 0 && types.length > 1 && (!jobs || rng() < 0.4)) types.splice(i, 1);
 if (types.length > 1 && types[0] === s.type) types.push(types.shift());
+if (types.length > 2 && types[0] === s.first && types[1] !== s.type) types.push(types.shift());      // nor the one that opened the last job
 if (s.dry >= 2) for (i = 1; i < types.length; i++) if (LOAD[types[i]]) types.unshift(types.splice(i, 1)[0]);
 s.dry = (s.dry || 0) + 1; for (i = 0; i < stops; i++) if (LOAD[types[i % types.length]]) s.dry = 0;
-s.last = [s.last.length ? s.last[s.last.length - 1] : '', x.k]; s.type = types[(stops - 1) % types.length]; now = s;
+s.last = [s.last.length ? s.last[s.last.length - 1] : '', x.k]; s.first = types[0]; s.type = types[(stops - 1) % types.length]; now = s;
 return {skill: x.k, rung: x.e.r, band: rung.band, tier: rung.tier, types: types, stops: stops};
 };
 MT.on('job:ask', function (e) { if (now && e.q && e.q.id) now.type = e.q.id; });      // what was really asked, if the job is dropped half way
@@ -6717,15 +6722,16 @@ tries = 0; return send(e);
   // Where the ladder stood when the job was handed out; if a grown-up or a new starting place moves it, a job left on a pad is thrown away
   function rungOf(skill) { var a = MT.nudge.at && MT.nudge.at(data().skills, skill); return a ? a.band + '.' + a.tier : ''; }
 
+  function sum(q) { return q.id + ':' + q.answer + ':' + JSON.stringify(q.data); }      // the same numbers in other words are the same sum
   function asked(q) { return q.ask + JSON.stringify(q.data); }      // some words are the same each time and the picture tells them apart
   // `at` = the places a question's words fit; without it, anywhere of its sort
   function suits(q, s) { return !q.at || !q.at.length || has(q.at, s.id) || has(q.at, s.kind); }
   // A question and a place that suits it. First choice: a place that fits and isn't the one just left; then the one just left, if it fits; then any other place; then anything.
   function deal(n) {
     var pass, i, k, l, q, tries, len = n.types.length, ss = MT.map.sites;
-    for (pass = 0; pass < 4; pass++) for (i = 0; i < len; i++) for (tries = 0; tries < 8; tries++) {
+    for (pass = 0; pass < 4; pass++) for (i = 0; i < len; i++) for (tries = 0; tries < 16; tries++) {
       try { q = MT.math.make(n.types[(n.stop + i) % len], n.tier, rng); } catch (e) { break; }
-      if (asked(q) === lastAsk && pass < 3) continue;
+      if (pass < 3 && asked(q) === lastAsk || !pass && ((n.said || []).indexOf(q.ask) >= 0 || tries < 8 && (n.said || []).indexOf(sum(q)) >= 0)) continue;   // never the same words or the same sum twice in one job, if there are others
       l = []; for (k = 0; k < ss.length; k++) if ((ss[k].kind === 'crates') === (q.mode === 'load') && (pass > 1 || suits(q, ss[k])) && (pass > 2 || (pass === 1 && q.at) || ss[k].id !== lastSite)) l.push(ss[k]);
       if (l.length) return {q: q, site: MT.pick(l, rng)};
     }
@@ -6739,7 +6745,7 @@ tries = 0; return send(e);
   }
   function setUp(n) {      // the stop's things as they are before the first bay
     var load = n.q.mode === 'load'; n.phase = 'ask'; n.loaded = 0; n.t = 0; n.bay = -1; n.need = load ? n.q.answer : 0;
-    n.crates = load ? lay(n.site, n.go, n.need + 2 + floor(rng() * 6), rng) : []; hints(n); lastAsk = asked(n.q); front = -1; dumpOn = false;
+    n.crates = load ? lay(n.site, n.go, n.need + 2 + floor(rng() * 6), rng) : []; hints(n); lastAsk = asked(n.q); (n.said || (n.said = [])).push(n.q.ask, sum(n.q)); front = -1; dumpOn = false;
   }
   function hints(n) {      // the hint in force: none, the first, then the second
     var q = n.q, b = n.miss > 1 && q.hint2; n.note = !n.miss ? null : b ? q.hint2 : q.hint;
@@ -6823,7 +6829,7 @@ tries = 0; return send(e);
     on = d && MT.dist(t.x, t.y, d.x, d.y) < d.r;
     if (on && !dumpOn) dumpT = onT = 0; dumpOn = on;
     if (on) onT += dt;      // driving across it costs nothing: be slow on it, or stay
-    if (on && n.loaded && (speed(t) < 120 || onT >= 0.4)) { dumpT -= dt; if (dumpT <= 0) { dumpT += /* the very first one: time to hear what the circle does */ data().seen && data().seen.tip ? 0.5 : 3; tip(n); } }
+    if (on && n.loaded && (speed(t) < 120 || onT >= 0.4)) { dumpT -= dt; if (dumpT <= 0) { dumpT += /* the very first one: time to hear what the circle does */ data().seen && data().seen.tip ? 2 : 3; tip(n); } }
   }
   function tip(n) {      // last one on, first one off, back to its own spot
     var i, b = null; for (i = 0; i < n.crates.length; i++) if (n.crates[i].got && (!b || n.crates[i].got > b.got)) b = n.crates[i];
@@ -7057,6 +7063,7 @@ G.init = function () { MT.catalog.tidy(data()); };
 G.open = function () {
 var st; if (G.isOpen || typeof document === 'undefined') return;
 if (!document.getElementById('mtg-css')) { st = document.createElement('style'); st.id = 'mtg-css'; st.appendChild(document.createTextNode(CSS)); document.getElementsByTagName('head')[0].appendChild(st); }
+st = data(); if (!MT.catalog.owned(st, 'tires') && st.cash >= MT.catalog.item('tires').cash) tab = 'upgrade';   // what they came for
 G.isOpen = true; wait = true; openedAt = now(); note = ''; asking = null; poor = ring = false; spot = ''; menu(); box = el('div', 'mtg', document.body);
 box.addEventListener('touchmove', function (e) { if (e.cancelable !== false) e.preventDefault(); }, false); box.addEventListener('contextmenu', function (e) { e.preventDefault(); }, false);
 if (MT.game) { before = {state: MT.game.state, paused: MT.game.paused}; MT.game.state = 'garage'; MT.game.paused = true; }
@@ -7264,7 +7271,7 @@ var out = {aim: null, gas: 0, brake: 0, steer: 0, horn: false}, aim = {a: 0, p: 
 var cv = null, id = null, down = false, px = 0, py = 0, keys = {}, held = {}, wasHorn = false, padSeen = false;
 var I = MT.input = {bot: null};
 var CODES = {37: 'left', 65: 'left', 39: 'right', 68: 'right', 38: 'gas', 87: 'gas', 40: 'brake', 83: 'brake', 32: 'horn'};
-I.clear = function () { id = null; down = false; keys = {}; held = {}; wasHorn = false; grip = null; none(); };
+I.clear = function () { id = null; down = false; keys = {}; held = {}; wasHorn = false; grip = rode = null; none(); };
 I.hold = function (name, on) { held[name] = !!on; };   // the on-screen buttons
 I.finger = function () { return down ? {x: px, y: py} : null; };
 function none() { out.aim = null; out.gas = out.brake = out.steer = 0; out.horn = false; return out; }
@@ -7306,6 +7313,7 @@ var opening = !menuUp(), p = padMenu(), i, k; menuAt = clock();
 for (i = 0; i < 6; i++) { k = DIRS[i]; edge[k] = !opening && !!(pressed[k] || p[k] && !before[k]); }
 pressed = {}; before = p; return edge;
 };
+var rode = null;   // where a finger was still holding the yellow arrow: when the arrow goes, that finger hasn't picked a door
 var grip = null;   // the bay a still finger went down on; the picture moves under it as the truck drives
 function inside(b, w) { return w.x >= b.x && w.x <= b.x + b.w && w.y >= b.y && w.y <= b.y + b.h; }
 function bay(w, t) {
@@ -7328,14 +7336,20 @@ out.horn = !!(keys.horn || held.horn);
 out.gas = keys.gas || held.gas ? 1 : 0; out.brake = keys.brake || held.brake ? 1 : 0;
 out.steer = (keys.right || held.right ? 1 : 0) - (keys.left || held.left ? 1 : 0);
 if (down && t && MT.draw && !buttons()) {
-b = MT.hud && MT.hud.arrowAt; if (b && !grip && Math.abs(px - b.x) < 46 && Math.abs(py - b.y) < 46) { aim.a = b.a; aim.p = 0.9; out.aim = aim; pads(); return honk(t); }
-w = MT.draw.toWorld(px, py); b = bay(w, t); if (b) w = b; d = MT.dist(w.x, w.y, t.x, t.y);
-aim.a = Math.atan2(w.y - t.y, w.x - t.x); aim.p = b ? b.p : MT.clamp((d - 40) / 160, 0, 1); out.aim = aim;
+b = MT.hud && MT.hud.arrowAt; if (b && !grip && Math.abs(px - b.x) < 46 && Math.abs(py - b.y) < 46) { aim.a = b.a; aim.p = 0.9; out.aim = aim; rode = {x: px, y: py}; pads(); return honk(t); }
+if (rode && MT.dist(px, py, rode.x, rode.y) > 30) rode = null;
+w = MT.draw.toWorld(px, py); b = rode ? null : bay(w, t); if (b) w = b; d = MT.dist(w.x, w.y, t.x, t.y);
+aim.a = Math.atan2(w.y - t.y, w.x - t.x); aim.p = b ? b.p : MT.clamp((d - 40) / 160, 0, 1); out.aim = aim; if (!b) rim(t);
 }
 pads();
 }
 return honk(t);
 };
+function rim(t) {
+var W = root.innerWidth, h = root.innerHeight, x = px < 60 ? -1 : px > W - 60 ? 1 : 0, y = py > h - 60 ? 1 : 0, p;
+if (!(x || y) || !MT.jobs || !MT.jobs.now) return; p = MT.draw.toScreen(t.x, t.y);
+if (MT.dist(p.x, p.y, px, py) < 110) { aim.a = Math.atan2(y, x); aim.p = Math.max(aim.p, 0.8); }
+}
 function honk(t) {
 if (out.horn && !wasHorn) MT.emit('horn', {horn: MT.save && MT.save.data.horn || 'beep', x: t ? t.x : 0, y: t ? t.y : 0});
 wasHorn = out.horn; return out;
@@ -7345,11 +7359,11 @@ function mine(list) { var i; for (i = 0; i < list.length; i++) if (list[i].ident
 I.init = function (canvas) {
 var opt = {passive: false}, doc = root.document, wrap = canvas.parentNode, touchAt = 0; cv = canvas;
 function stop(e) { if (e.cancelable !== false) e.preventDefault(); }
-cv.addEventListener('touchstart', function (e) { var c; stop(e); touchAt = new Date().getTime(); if (id !== null) { for (c = 0; c < e.touches.length; c++) if (e.touches[c].identifier === id) return; } c = e.changedTouches[0]; id = c.identifier; down = true; grip = null; at(c); MT.emit('press', {x: px, y: py}); }, opt);
+cv.addEventListener('touchstart', function (e) { var c; stop(e); touchAt = new Date().getTime(); if (id !== null) { for (c = 0; c < e.touches.length; c++) if (e.touches[c].identifier === id) return; } c = e.changedTouches[0]; id = c.identifier; down = true; grip = rode = null; at(c); MT.emit('press', {x: px, y: py}); }, opt);
 cv.addEventListener('touchmove', function (e) { var c; stop(e); c = mine(e.changedTouches); if (c) at(c); }, opt);
 function up(e) { stop(e); touchAt = new Date().getTime(); if (mine(e.changedTouches)) { id = null; down = false; } }
 cv.addEventListener('touchend', up, opt); cv.addEventListener('touchcancel', up, opt);
-cv.addEventListener('mousedown', function (e) { if (new Date().getTime() - touchAt < 800 || e.button) return; down = true; grip = null; at(e); MT.emit('press', {x: px, y: py}); });
+cv.addEventListener('mousedown', function (e) { if (new Date().getTime() - touchAt < 800 || e.button) return; down = true; grip = rode = null; at(e); MT.emit('press', {x: px, y: py}); });
 root.addEventListener('mousemove', function (e) { if (down && id === null) { if (e.buttons === 0) down = false; else at(e); } });
 root.addEventListener('mouseup', function () { if (id === null) down = false; });
 root.addEventListener('keydown', function (e) {
@@ -7604,7 +7618,7 @@ el.money.style.fontSize = W < 400 ? '16px' : '20px'; show(el.money.firstChild, W
 }
 function aimer(x, y, a) { H.arrowAt = {x: x, y: y, a: a}; }
 function arrow(t) {
-var g = MT.jobs && MT.jobs.now ? MT.jobs.goal && MT.jobs.goal() : null, n = MT.jobs && MT.jobs.now, a, p, c, m = 48, top = (stripBox ? 44 + stripBox.h : 44) + 46, low = HH - (foot || H.big + 12) - 12, dx, dy, k, bob;
+var g = MT.jobs && MT.jobs.now ? MT.jobs.goal && MT.jobs.goal() : null, n = MT.jobs && MT.jobs.now, a, p, c, m = 48, top = (stripBox ? 44 + stripBox.h : 44) + 46, low = HH - (foot || H.big + 12) - 12 - (W < HH ? 30 : 0), dx, dy, k, bob;
 if (!g || !MT.draw || n.phase === 'slide' || n.phase === 'load') { show(el.arrow, false); arrowA = null; return; }
 c = n.site.yard; if (n.phase === 'ask' && c && t.x > c.x - MT.T && t.x < c.x + c.w + MT.T && t.y > n.site.bays[0].y && t.y < c.y + c.h) { show(el.arrow, false); arrowA = null; return; }
 p = MT.draw.toScreen(g.x, g.y); bob = Math.sin(MT.game.t * 6) * 6;
@@ -7718,7 +7732,7 @@ function tiresNow(e) { return wants() && data().cash - e.cash < MT.catalog.item(
 MT.on('job:drop', function () { var s = 'No trouble. Another job any time!', n = lastSeen; lastSeen = null; tale = joke = null; H.line(s, s, 3, 'radio'); aloud(n && n.spoken || young(), s); });
 MT.on('bog', function (e) { if (e.kind === 'hill') radio('hill', 'bogged', 'Too steep! The garage has a low gear.', 6); else radio('bog', 'bogged', 'Too deep for these tires. The garage has mud tires.', 7); });
 MT.on('wash', function () { radio('wash', 'splat', 'Squeaky clean!', 3); });
-MT.on('nut', function (e) { radio('nut', 'nut', 'A golden lug nut!', 4); pop(e.n + ' / 20'); });
+MT.on('nut', function (e) { radio('nut', 'nut', 'A golden lug nut!', 4); pop(e.n + ' / 20').style.top = '136px'; });
 MT.on('crossed', function () { radio('crossed', 'radio', 'You crossed the Big Bog!', 6); });
 MT.on('top', function () { radio('top', 'radio', 'Top of the hill!', 6); });
 MT.on('pen', function () { radio('pen', 'radio', 'Big Stomp! 30 jobs and $6,000.', 6); });

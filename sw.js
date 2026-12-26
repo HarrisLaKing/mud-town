@@ -1,6 +1,6 @@
 // Works offline. The internet goes first but gets 4 seconds; then the copy is shown while the fetch goes on and fills the
 // copy for next time. tools/bundle.py fills in the version. Other games share this address: only mud-town- copies are removed.
-var CACHE = 'mud-town-2efcda675b';
+var CACHE = 'mud-town-a42035c76e';
 var FILES = ['./', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {
