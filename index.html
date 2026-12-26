@@ -560,8 +560,8 @@ q.id = id; q.code = t.code; q.band = t.band; q.skill = t.skill; q.tier = Math.mi
 
   add('pickup', 'truck', 'Old Pickup', 'Your first truck', 'Your old pickup.', 0, 0, 0, {truck: {}});
   add('zip', 'truck', 'Zip', 'Fastest on roads', 'Zip, the A T V. Small, and the fastest on roads.', 800, 0, 4, {truck: {top: 365, turbo: 505, accel: 1.35, turn: 1.3, grip: 1.05, 'float': 0.5, jump: 1.1, len: 60, wid: 36}});
-  add('dunebug', 'truck', 'Dune Bug', 'Jumps far', 'Dune Bug. It jumps really far.', 1800, 0, 10, {truck: {top: 355, turbo: 480, accel: 1.2, turn: 1.15, 'float': 0.3, off: 0.3, jump: 1.6, len: 76, wid: 44}});
-  add('mudhog', 'truck', 'Mud Hog', 'Fastest in mud', 'Mud Hog. The fastest in mud. It rolls right over hay and fences.', 3000, 0, 18, {truck: {top: 340, turbo: 460, accel: 1.2, turn: 0.95, grip: 1.15, 'float': 0.7, off: 1.4, wade: 0.95, flat: 1, mud: 1, climb: 1, len: 92, wid: 52}});
+  add('dunebug', 'truck', 'Dune Bug', 'Jumps far', 'Dune Bug. It jumps really far.', 1400, 0, 10, {truck: {top: 355, turbo: 480, accel: 1.2, turn: 1.15, 'float': 0.3, off: 0.3, jump: 1.6, len: 76, wid: 44}});
+  add('mudhog', 'truck', 'Mud Hog', 'Fastest in mud', 'Mud Hog. The fastest in mud. It rolls right over hay and fences.', 2400, 0, 18, {truck: {top: 340, turbo: 460, accel: 1.2, turn: 0.95, grip: 1.15, 'float': 0.7, off: 1.4, wade: 0.95, flat: 1, mud: 1, climb: 1, len: 92, wid: 52}});
   // Wrecks to crush are past the Bog, so a truck that crushes has to get there on its own
   add('stomp', 'truck', 'Big Stomp', 'Crushes cars', 'Big Stomp, the monster truck. Crush some cars!', 6000, 0, 30, {truck: {top: 345, turbo: 470, accel: 1.2, turn: 0.95, grip: 1.2, 'float': 0.7, off: 0.75, wade: 0.55, mud: 1, climb: 1, crush: 1, jump: 1.1, len: 100, wid: 64}});
 
@@ -952,6 +952,7 @@ if (c === 'M' || c === 'h' || (strict && c === 'm') || !open(x, y, 58)) return f
 for (r = 48; r <= 96; r += 48) for (i = 0; i < 8; i++) { c = at(x + cos(i * PI / 4) * r, y + sin(i * PI / 4) * r); if (c === 'M' || c === 'h') return false; }
 return !inSolid(x, y, 50);
 }
+D.firm = function (x, y) { return firmHere(x, y, true); };
 function findFirm(x, y) {
 var r, i, n, px, py, pass;
 for (pass = 1; pass >= 0; pass--) for (r = 64; r < 64 * 40; r += 48) {
@@ -1019,9 +1020,9 @@ if (inp.brake > 0.05) { thr = 0; if (vf < 14) { cmd = -k.top * 0.4 * inp.brake; 
 else cmd = k.top * thr;
 W = min(abs(vf) / 50, max(2.25 * k.turn, abs(vf) / 180));
 if (thr > 0.5 && sf.tr < 0.95) W = max(W, 1.5 * abs(inp.steer || 0));
+hand = t.hand = inp.brake > 0.5 && abs(inp.steer || 0) > 0.5 && !t.fly && vf > (t.hand ? 70 : 170); if (hand) W = 3.5 * k.turn;
 wT = clamp(inp.steer || 0, -1, 1) * W * (vf < -5 ? -1 : 1);
 }
-if (aimP <= 0) t.hand = false;
 t.wheel += (clamp(aimP > 0 ? err * 0.9 : (inp.steer || 0) * 0.6, -0.6, 0.6) - t.wheel) * 0.25;
 top = k.top;
 if (k.turbo) {
@@ -1317,6 +1318,7 @@ function wear(t, ch, sf, v) {
 var k = t.k, c = cos(t.a), s = sin(t.a), bx = t.x - c * k.len * 0.3, by = t.y - s * k.len * 0.3, hw = k.wid * 0.38, lx = bx + s * hw, ly = by - c * hw, rx = bx - s * hw, ry = by + c * hw;
 var wet = ch === 'm' || ch === 'M', road = ch === '#' || ch === '-' || ch === 'p', kind = -1, d, w, n, sl = t.slide, vl = -t.vx * s + t.vy * c, wash;
 if (wet) { t.dirt = min(1, t.dirt + H * (0.05 + v / 2600)); t.tyre = 1; }
+else if (ch === '#' && t.dirt > 0.4) t.dirt -= H * v / 9000;   // the worst of it falls off on the road, so paint and parts show again
 else if (ch === 'd' || ch === 'f' || ch === 's') { if (t.dirt < 0.45) t.dirt += H * v / 9000; t.tyre = max(0, t.tyre - H * v / 700); }
 else t.tyre = max(0, t.tyre - H * v / 480);
 wash = MT.map && MT.map.places && MT.map.places.wash;
@@ -1790,11 +1792,22 @@ ctx.globalAlpha = 1;
   }
 
   // ---------- a yard ticket: names left, amounts right ----------
+  // Two columns when that makes the letters bigger (a phone); the '?' row then goes, since the words ask for it.
   function ticket(c, p, w, h) {
-    var l = p.rows || [], n = Math.max(1, l.length), i, a = 0, b = 0, s, rh, tw, th, x, y, k, pts, z; for (i = 0; i < l.length; i++) { a = Math.max(a, wide(c, String(l[i][0]), 1)); b = Math.max(b, wide(c, String(l[i][1]), 1)); }
-    rh = (h - 12) / (n + 0.25); s = Math.min(rh * 0.76, 32, (w - 24) / (a + b + 0.7)); rh = Math.min(rh, s * 1.75); tw = Math.min(w - 4, Math.max(w * 0.8, (a + b + 1.2) * s + 24)); th = Math.min(h - 4, rh * n + 14); x = (w - tw) / 2; y = (h - th) / 2;
+    var l = p.rows || [], one = plan(l, 1), few = [], two, o, i, k, pts, x, y, q, z, cw; for (i = 0; i < l.length; i++) if (String(l[i][1]) !== '?') few.push(l[i]);
+    function plan(l, cols) {
+      var n = Math.max(1, Math.ceil(l.length / cols)), i, a = 0, b = 0, rh, s; for (i = 0; i < l.length; i++) { a = Math.max(a, wide(c, String(l[i][0]), 1)); b = Math.max(b, wide(c, String(l[i][1]), 1)); }
+      rh = (h - 12) / (n + 0.25); s = Math.min(rh * 0.76, 32, ((w - 4) / cols - 20) / (a + b + 0.7)); return {l: l, n: n, cols: cols, s: s, rh: Math.min(rh, s * 1.75), em: a + b + 1.2};
+    }
+    two = few.length > 2 ? plan(few, 2) : one; o = two.s > one.s * 1.2 && one.s < 16 ? two : one; l = o.l;
+    var tw = Math.min(w - 4, Math.max(w * 0.8, (o.em * o.s + 24) * o.cols)), th = Math.min(h - 4, o.rh * o.n + 14); x = (w - tw) / 2; y = (h - th) / 2; cw = tw / o.cols;
     pts = [[x, y + 2], [x + tw, y + 2]]; k = Math.max(6, Math.round(tw / 13)); for (i = 0; i <= k * 2; i++) pts.push([x + tw - i * tw / k / 2, y + th - (i % 2 ? 0 : 6)]); c.lineJoin = 'round'; poly(c, pts, '#ffffff', '#8a6a3c', 2.5);
-    for (i = 0; i < l.length; i++) { z = y + 5 + rh * (i + 0.5); k = String(l[i][1]) === '?'; if (k) box(c, x + 5, z - rh * 0.46, tw - 10, rh * 0.92, 5, '#ffe08a'); else if (i) line(c, x + 9, z - rh / 2, x + tw - 9, z - rh / 2, 1.2, '#d9c7a3'); text(c, String(l[i][0]), x + 11, z, s, '#3a2f22', 'left'); text(c, String(l[i][1]), x + tw - 11, z, s, k ? '#b23a00' : '#1b2a38', 'right'); }
+    if (o.cols > 1) line(c, x + cw, y + 8, x + cw, y + th - 10, 1.2, '#d9c7a3');
+    for (i = 0; i < l.length; i++) {
+      q = x + cw * Math.floor(i / o.n); z = y + 5 + o.rh * (i % o.n + 0.5); k = String(l[i][1]) === '?';
+      if (k) box(c, q + 5, z - o.rh * 0.46, cw - 10, o.rh * 0.92, 5, '#ffe08a'); else if (i % o.n) line(c, q + 9, z - o.rh / 2, q + cw - 9, z - o.rh / 2, 1.2, '#d9c7a3');
+      text(c, String(l[i][0]), q + 9, z, o.s, '#3a2f22', 'left'); text(c, String(l[i][1]), q + cw - 9, z, o.s, k ? '#b23a00' : '#1b2a38', 'right');
+    }
   }
 
   // ---------- the way in ----------
@@ -3652,20 +3665,24 @@ if (MT.map && MT.rng) root.setTimeout(bit, 0);
     return {x: x0, y: y0, w: x1 - x0, h: y1 - y0};
   }
   D.asking = asking;
+  // Room kept for the pedals. On a sideways phone they sit in the corners, so at a stop the signs may have it, unless the truck faces down.
+  var footAt = 0;
+  function footNow(ask, snap, dt, short) { var f = ask && ask.phase !== 'slide' && short ? 0 : D.foot || 0; footAt = snap ? f : footAt + (f - footAt) * (1 - Math.exp(-dt * 6.5)); return footAt; }
   function camera(tr, dt, ask, snap) {
-    var v = D.view, w = D.cssW, h = D.cssH, top = strip(ask), foot = D.foot || 0, room = h - top - foot, big = w >= 900 && h >= 560, z = D.baseZoom(w, h), tx, ty, b, low, l, k, m, mx, my;
+    var v = D.view, w = D.cssW, h = D.cssH, top = strip(ask), big = w >= 900 && h >= 560, down = Math.sin(tr.a || 0) >= 0.3, foot = footNow(ask, snap, dt, !big && w > h && !down), room = h - top - foot, z = D.baseZoom(w, h), tx, ty, b, low, l, k, m, mx, my;
     tx = (tr.vx || 0) * 0.5; ty = (tr.vy || 0) * 0.5; l = Math.sqrt(tx * tx + ty * ty); if (l > 160) { tx *= 160 / l; ty *= 160 / l; }
     // the look-ahead never pushes the truck out of the middle of a small screen
     tx = clamp(tx, -w / z * 0.22, w / z * 0.22); ty = clamp(ty, -room / z * 0.22, room / z * 0.22);
     if (ask && ask.phase !== 'slide' && tr.y > ask.site.bays[0].y - 40 && MT.dist(tr.x, tr.y, clamp(tr.x, ask.site.yard.x, ask.site.yard.x + ask.site.yard.w), clamp(tr.y, ask.site.yard.y, ask.site.yard.y + ask.site.yard.h)) < 10 * T) {
-      b = askBox(ask, tr); low = big ? (ask.load ? 0.6 : 0.72) : ask.load && w > h ? 0.38 : 0.45; z = clamp(Math.min(w / b.w, room / b.h), low, z);
+      b = askBox(ask, tr); low = big ? (ask.load ? 0.6 : 0.72) : ask.load && w > h ? 0.38 : 0.45; z = clamp(Math.min(w / b.w, (room - (tr.y > ask.site.yard.y + ask.site.yard.h ? 60 : 0)) / b.h), low, z);
       tx = b.x + b.w / 2 - tr.x; ty = b.y + b.h / 2 - tr.y;
       mx = Math.max(0, w / z / 2 - 60); my = Math.max(0, room / z / 2 - 60); b = ask.site.yard;
       // facing down: glass left under the truck to steer with, and more in the corner where the horn sits. Facing the doors: the signs come first
-      low = Math.sin(tr.a || 0) < 0.3 ? my : Math.max(0, room / z / 2 - (foot ? 50 : w / 2 - clamp(tx, -mx, mx) * z > w - 140 ? 130 : 90) / z);
+      low = !down ? my : Math.max(0, room / z / 2 - (foot ? 50 : w / 2 - clamp(tx, -mx, mx) * z > w - 140 ? 130 : 90) / z);
       // not in the yard yet: the truck stays clear of the horn, or a finger going the way of the arrow lands on it
       k = tr.x < b.x - 64 || tr.x > b.x + b.w + 64 || tr.y > b.y + b.h + 64; m = (big ? 210 : 140) / z;
-      tx = clamp(tx, k ? Math.min(0, m - w / z / 2) : -mx, mx); ty = clamp(ty, k ? Math.min(0, m - room / z / 2) : -low, my);
+      tx = clamp(tx, k ? Math.min(0, m - w / z / 2) : -mx, mx); if (k && w / 2 - tx * z < w - 240) m = Math.min(m, 110 / z);   // not over by the horn: lower is fine, so the signs clear the strip
+      ty = clamp(ty, k ? Math.min(0, m - room / z / 2) : -low, my);
     }
     k = snap ? 1 : 1 - Math.exp(-dt * 6.5); v.zoom += (z - v.zoom) * k; ox += (tx - ox) * k; oy += (ty - oy) * k;
     v.w = w / v.zoom; v.h = h / v.zoom; m = top / v.zoom;
@@ -3815,7 +3832,7 @@ if (MT.map && MT.rng) root.setTimeout(bit, 0);
   var QUICK = ['Quick look! Find how many dots.|crates', 'Peek at the crate. Find how many dots.|crates', 'Count the dots on this crate. Drive to that number.|crates', 'This crate has dots on the side. Find how many.|crates', 'This crate goes to the farm. Find how many dots.|crates',
     'Muddy crate! Find how many dots you can see.|crates', 'Here comes a crate for the school. Find how many dots.|crates'];
   add('k.quick', 'K.2(D)', 'count', 'recognize instantly the quantity of a small group of objects in organized and random arrangements', function (tier, rng) {
-    var n = tier === 1 ? MT.int(1, 3, rng) : tier === 2 ? MT.int(1, 5, rng) : MT.int(2, 6, rng), lay = tier === 1 ? 'dice' : tier === 2 ? MT.pick(['dice', 'scatter'], rng) : 'scatter', l = line(QUICK, rng);
+    var n = tier === 1 ? MT.pick([1, 2, 2, 3, 3], rng) : tier === 2 ? MT.int(1, 5, rng) : MT.int(2, 6, rng), lay = tier === 1 ? 'dice' : tier === 2 ? MT.pick(['dice', 'scatter'], rng) : 'scatter', l = line(QUICK, rng);
     return done({ask: l.t, show: {p: 'dots', n: n, lay: lay, seed: seed(rng)}, data: {n: n},
       hint: n < 4 ? 'Touch each dot and say a number.' : 'See 2 dots first. Then count the rest.',
       hint2: n < 4 ? 'Cover each dot with a finger. Then count your fingers.' : n === 4 ? 'See 2 dots. Then see 2 more.' : 'Find 4 dots. Then keep counting the rest.'}, numerals(n, [n - 1, n + 1], 1, 6, rng), l);
@@ -3968,7 +3985,7 @@ if (MT.map && MT.rng) root.setTimeout(bit, 0);
 
 </script>
 <script>
-/* Grade 1 makers. MATH.md, Grade 1. Spoken by the game itself, so ask, hint and hint2 are all written for the ear too.
+/* Grade 1 makers. MATH.md, Grade 1. Spoken by the game itself, so ask, hint and hint2 are all written for the ear too. Both hints: 12 words at most.
 One line of a job is 'words|load|places': the load it names, then the places it fits (none: any place). It ends with an order. */
 (function (root) {
 var MT = root.MT = root.MT || {}, F = MT.fmt, COUNT = {2: 'twos', 5: 'fives', 10: 'tens'};
@@ -4098,9 +4115,9 @@ hint2: 'You have ' + h + '. Count on with each crate, up to 10.'}, tpl);
 });
 var ONE = ['You find a {c} on the truck seat. Find how much it is worth.|money', 'A {c} is stuck in the mud. Find how much it is worth.|money', 'You drop a {c} in the toll box. Find how much that is.|money', 'A farmer hands you a {c}. Find how much it is worth.|money',
 'There is a {c} in the cup holder. Find how much it is worth.|money', 'The gum machine takes a {c}. Find how much that is.|money', 'You sweep up a {c} at the shop. Find how much it is worth.|money'];
-var COINHINT = {penny: ['A penny is the brown one. It takes five of them to match a nickel.', 'Count pennies by ones. You only have one of them.'],
-nickel: ['A nickel is worth more than a penny. Two nickels make a dime.', 'Two nickels match one dime. A dime is ten cents.'],
-dime: ['A dime is worth more than a nickel and less than a quarter.', 'A dime is worth two nickels. Count them by fives.'],
+var COINHINT = {penny: ['A penny is the brown one. Five of them match a nickel.', 'Count pennies by ones. You only have one of them.'],
+nickel: ['A nickel beats a penny. Two nickels make a dime.', 'Two nickels match one dime. A dime is ten cents.'],
+dime: ['A dime beats a nickel, but a quarter beats a dime.', 'A dime is worth two nickels. Count them by fives.'],
 quarter: ['A quarter is worth more than two dimes.', 'Two dimes and a nickel match a quarter. Count them up.']};
 add('1.coinval', '1.4(A)', 'money', 'identify U.S. coins, including pennies, nickels, dimes, and quarters, by value and describe the relationships among them',
 function (tier, rng) {
@@ -4166,363 +4183,407 @@ if (h !== k && rng() < 0.6) l[h < k ? 1 : 0].unshift(m ? '6:00' : '12:00');
 for (i = MT.int(0, 2, rng), x = 0; x < 2; x++) { do { k = l[x < i ? 0 : 1].shift(); } while (v.indexOf(k) >= 0); v.push(k); }
 v = MT.shuffle(v, rng); for (i = 0; i < 3; i++) { c.push({label: v[i]}); if (v[i] === right) ans = i; }
 return build({data: {h: h, m: m}, ask: tpl.t, show: {p: 'clock', h: h, m: m},
-hint: tier === 3 ? 'Look at the long hand first. Is it on 12 or on 6?' : m ? 'The long hand is on 6, so it is half past. Now read the short hand.' : 'The long hand is on 12. Now read the short hand.',
+hint: tier === 3 ? 'Look at the long hand. Is it on 12 or on 6?' : m ? 'The long hand is on 6. That means half past.' : 'The long hand is on 12. Now read the short hand.',
 hint2: m ? 'The short hand is between numbers. Use the one it just passed.' : 'The short hand points right at the hour. Read that number.'}, {choices: c, answer: ans}, tpl);
 });
 })(typeof window !== 'undefined' ? window : global);
 </script>
 <script>
 /* Grade 2 makers (band 2). MATH.md, Grade 2. Whole numbers and cents only.
-Each maker: pick the numbers, pick a yard story, then signs from slips kids really make.
-A wording is [words, cargo, places]. It ends in an order or a driver's need. Second hints: 12 words at most. */
+   Each maker: pick the numbers, pick a yard story, then signs from slips kids really make.
+   A wording is [words, cargo, places]. It ends in an order or a driver's need. Both hints: 12 words at most. */
 (function (root) {
-var MT = root.MT = root.MT || {}, F = MT.fmt, W = F.whole;
-var AT = {hay: 'farm warehouse', feed: 'farm warehouse', bread: 'bakery', fuel: 'gas', bricks: 'gravel warehouse', rocks: 'gravel warehouse fork', bolts: 'warehouse gas', tires: 'gas warehouse',
-logs: 'warehouse fork', boards: 'warehouse fork', cans: 'warehouse gas', oil: 'gas warehouse', cones: 'fork warehouse', barrels: 'warehouse gas', apples: 'farm bakery', pumpkins: 'farm bakery', eggs: 'farm bakery'};
-function put(o, w, m) { var a = w[2] || AT[w[1]]; o.ask = fill(w[0], m || {}); o.cargo = w[1]; if (a && a !== 'any') o.at = a.split(' '); return o; }
-function fill(t, m) { return t.replace(/\{(\w+)\}/g, function (all, k) { return m[k]; }); }
-function ear(t) {
-return t.replace(/(\d),(?=\d{3})/g, '$1').replace(/ \+ /g, ' plus ').replace(/ = /g, ' makes ')
-.replace(/\$(\d+)\.(\d\d)/g, function (a, d, c) { return +d + (+d === 1 ? ' dollar' : ' dollars') + (+c ? ' and ' + (+c) + ' cents' : ''); })
-.replace(/\b1\u00a2/g, '1 cent').replace(/\u00a2/g, ' cents');
-}
-function signs(right, slips, unit, max, fmt, rng) {
-var v = [right], c = [], i, k;
-function take(x) { if (fmt === W && right < 10 && x > 9 && Math.max.apply(null, v) > 9) return; if (v.length < 3 && x > 0 && x <= max && v.indexOf(x) < 0) v.push(x); }
-if (fmt === W && right < 10) unit = 1;
-slips = MT.shuffle(slips, rng); for (i = 0; i < slips.length; i++) take(slips[i]);
-for (k = 1; v.length < 3; k++) { i = rng() < 0.5 ? 1 : -1; take(right + i * k * unit); take(right - i * k * unit); }
-v = MT.shuffle(v, rng); for (i = 0; i < 3; i++) c.push({label: fmt(v[i])});
-return {choices: c, answer: v.indexOf(right)};
-}
-function build(o, s) {
-o.mode = 'pick'; o.show = o.show || null; o.say = o.say || ear(o.ask); o.sayHint = o.sayHint || ear(o.hint); o.sayHint2 = o.sayHint2 || ear(o.hint2);
-o.choices = s.choices; o.answer = s.answer; return o;
-}
-function add(id, code, skill, quote, make) { MT.math.add({id: id, code: code, quote: quote, band: 2, skill: skill, tiers: 3, make: make}); }
-function any(rng) { return MT.pick(Array.prototype.slice.call(arguments, 1), rng); }
-function places(n) { return [Math.floor(n / 1000), Math.floor(n / 100) % 10, Math.floor(n / 10) % 10, n % 10]; }
-function parts(n) { var d = places(n), u = [1000, 100, 10, 1], o = [], i; for (i = 0; i < 4; i++) if (d[i]) o.push(d[i] * u[i]); return o; }
-function plus(l) { var o = [], i; for (i = 0; i < l.length; i++) o.push(W(l[i])); return o.join(' + '); }
-function sum(l) { var s = 0, i; for (i = 0; i < l.length; i++) s += l[i]; return s; }
-function lazy(a, b, op) {
-var r = 0, u, x, y; for (u = 1; u <= 1000; u *= 10) { x = Math.floor(a / u) % 10; y = Math.floor(b / u) % 10; r += (op === '+' ? (x + y) % 10 : Math.abs(x - y)) * u; } return r;
-}
-function calc(a, b, op) { return op === '+' ? a + b : a - b; }
-function listed(l) { var s = [], i; for (i = 0; i < l.length; i++) s.push(W(l[i])); return s.slice(0, -1).join(', ') + ' and ' + s[s.length - 1]; }
-function working(a, b, op) {
-var u = b >= 100 ? 100 : 10, big = b - b % u, m = op === '+' ? a + big : a - big;
-if (!big) return 'Start at ' + W(a) + ' and count ' + (op === '+' ? 'up ' : 'back ') + b + '.';
-if (big === b) return 'Start at ' + W(a) + ' and count ' + (op === '+' ? 'up' : 'back') + ' by ' + (u === 100 ? 'hundreds.' : 'tens.');
-return op === '+' ? 'Start at ' + W(a) + '. Add ' + big + ' to get ' + W(m) + '. Then add ' + (b - big) + '.' : 'Take away ' + big + ' first. That leaves ' + W(m) + '. Then take away ' + (b - big) + '.';
-}
-var TO_NUM = [
-['The ticket says {x} crates. Drive to that number.', 'crates'], ['{x} bricks are on the truck. Take the sign for them all.', 'bricks'],
-['The farm needs {x} bales. Go to that number.', 'hay'], ['Load {x} boxes. Take the sign for them all.', 'crates'],
-['We need {x} pounds of rocks. Which sign is our load?', 'rocks'], ['Stack up {x} logs. Take the sign for them all.', 'logs'], ['Grab {x} bolts. Go to the bin with that number.', 'bolts']
-], TO_PARTS = [
-['The ticket says {n} crates. Take the sign that adds up to it.', 'crates'], ['We need {n} bolts. Take the bins that add up to that.', 'bolts'], ['We need {n} logs. Take the stacks that add up to that.', 'logs'],
-['The farm wants {n} bales. Take the loads that add up to that.', 'hay'], ['The store wants {n} cans. Take the boxes that add up to that.', 'cans'], ['The bakery needs {n} rolls. Take the trays that add up to that.', 'bread']
-];
-function partSlips(p) {
-var o = [], i, j, x, c, k;
-for (i = 0; i < p.length; i++) for (j = i + 1; j < p.length; j++) { x = p.slice(); c = +String(p[i]).charAt(0); k = +String(p[j]).charAt(0); x[i] = k * (p[i] / c); x[j] = c * (p[j] / k); o.push(x); }
-for (i = 0; i < p.length; i++) { x = p.slice(); if (x[i] >= 10) { x[i] /= 10; o.push(x); } }
-x = p.slice(); if (x[x.length - 1] < 10) { x[x.length - 1] *= 10; o.push(x); }
-for (i = 0, k = []; i < o.length; i++) { for (j = 1, c = 1; j < p.length; j++) if (String(o[i][j]).length >= String(o[i][j - 1]).length) c = 0; if (c) k.push(o[i]); }   // still biggest part first
-return k;
-}
-add('2.expand', '2.2(B)', 'number', 'use standard, word, and expanded forms to represent numbers up to 1,200', function (tier, rng) {
-var n, d, p, to, s, sl = [], i, wrong, good, c, seen, x, u = [1000, 100, 10, 1];
-do {
-n = tier === 1 ? rng() < 0.3 ? MT.int(21, 99, rng) : MT.int(111, 199, rng) : tier === 2 ? MT.int(211, 999, rng) : rng() < 0.35 ? MT.int(1002, 1199, rng) : MT.int(102, 990, rng);
-p = parts(n); d = places(n); x = d.slice(n > 999 ? 0 : n > 99 ? 1 : 2);
-} while (p.length < 2 || (tier === 3) !== (x.indexOf(0) >= 0));
-to = n <= 999 && rng() < 0.5 ? 'expanded' : 'number';
-if (to === 'number') {
-sl = [d[0] * 1000 + d[1] * 100 + d[3] * 10 + d[2], d[0] * 1000 + d[2] * 100 + d[1] * 10 + d[3]];   // digits in each other's places
-if (n < 100) sl = [d[3] * 10 + d[2], d[2] * 100 + d[3], n + any(rng, 10, -10)]; else if (tier === 1) sl.push(n - d[2] * 10);   // or the tens left out
-if (tier === 3) sl.push(+String(n).replace('0', ''), n > 999 ? n - 900 : d[3] ? d[3] * 100 + d[1] : d[2] * 100 + d[1], n > 999 ? n + 9 * (n % 100 ? n % 10 : 0) : (d[3] || d[2]) * 100 + d[1] * 10);   // the empty place left out, or put at the wrong end
-for (i = 0, x = []; i < sl.length; i++) if (sl[i] >= 10 && sl[i] !== n) x.push(sl[i]);
-s = signs(n, x, tier === 1 ? 1 : 10, 1200, W, rng);
-return build(put({data: {n: n, to: to},
-hint: tier === 3 ? 'Start with the biggest part. A place with nothing in it gets a 0.' : 'Start with the biggest part. Then look at how many tens there are.',
-hint2: p.length > 2 ? plus(p.slice(0, 2)) + ' = ' + W(p[0] + p[1]) + '. Now add ' + p.slice(2).join(' and ') + '.' : 'Start at ' + W(p[0]) + ' and add ' + p[1] + '.'}, MT.pick(TO_NUM, rng), {x: plus(p)}), s);
-}
-wrong = partSlips(p); for (i = 0, x = []; i < wrong.length; i++) x = x.concat(partSlips(wrong[i]));   // a slip, and now and then a slip on a slip
-wrong = MT.shuffle(wrong.concat(MT.shuffle(x, rng).slice(0, tier === 3 ? 3 : 1)), rng); good = [p]; seen = [n];
-for (i = 0; good.length < 3 && i < wrong.length; i++) if (seen.indexOf(sum(wrong[i])) < 0 && plus(wrong[i]).length < 13) { seen.push(sum(wrong[i])); good.push(wrong[i]); }
-while (good.length < 3) {   // slips ran out (a 33 has no digits to trade): one part miscounted by one
-x = p.slice(); i = MT.int(0, p.length - 1, rng); s = u[4 - String(x[i]).length]; x[i] += any(rng, s, -s);
-if (x[i] > 0 && x[i] < 10 * s && seen.indexOf(sum(x)) < 0) { seen.push(sum(x)); good.push(x); }
-}
-good = MT.shuffle(good, rng); c = []; for (i = 0; i < 3; i++) c.push({label: plus(good[i])});
-s = n > 99 ? 'hundreds' : 'tens';
-x = String(p[0]).charAt(0); i = String(p[1]).charAt(0);
-return build(put({data: {n: n, to: to},
-hint: 'Look at the first digit in ' + n + '. How many ' + s + ' is it?',
-hint2: 'The ' + (x === i ? 'first ' : '') + x + ' means ' + p[0] + '. What does the ' + (x === i ? 'next ' : '') + i + ' mean?'}, MT.pick(TO_PARTS, rng), {n: W(n)}), {choices: c, answer: good.indexOf(p)});
-});
-var COMPARE = [   // {m} most, {h} heaviest, {l} longest, or the other end
-['Each sign shows a pile of bricks. Take the one with the {m}.', 'bricks'], ['The signs show the miles. Take the {l} road.', 'miles', 'fork'], ['The signs show gallons. Fill up at the tank with the {m}.', 'fuel'],
-['Each sign shows a bin of bolts. Grab the one with the {m}.', 'bolts'], ['The farm wants the load with the {m} bales. Go get it.', 'hay'], ['Each sign shows a pallet of cans. Grab the one with the {m}.', 'cans'],
-['The signs show pounds of rocks. Take the {h} load.', 'rocks'], ['We want the truck with the {m} crates on it. Go get it.', 'crates']
-];
-add('2.compare', '2.2(D)', 'number', 'use place value to compare and order whole numbers up to 1,200', function (tier, rng) {
-var v, want = any(rng, 'greatest', 'least'), a, b, c, h, i, l, best, s, x;
-if (tier === 1) {
-do {   // some with two digits, some past a hundred
-a = MT.int(3, 9, rng); b = MT.int(1, 9, rng);
-v = rng() < 0.5 ? [a * 10 + b, b * 10 + a, 100 + MT.int(1, 99, rng)] : [100 + a * 10 + b, 100 + b * 10 + a, 100 + MT.int(5, 99, rng)];
-} while (v[0] === v[1] || v[0] === v[2] || v[1] === v[2] || Math.min(v[0], v[1]) < 11);
-} else if (tier === 2) {
-do {   // same hundreds, two of them with the same tens
-h = MT.int(2, 9, rng) * 100; a = MT.int(1, 8, rng); b = a + any(rng, -1, 1); v = [h + a * 10 + MT.int(0, 9, rng), h + a * 10 + MT.int(0, 9, rng), h + b * 10 + MT.int(0, 9, rng)];
-} while (v[0] === v[1]);
-} else {
-do {   // one set of digits, three numbers
-if (rng() < 0.3) { l = MT.pick([[1002, 1020, 1200], [1011, 1101, 1110], [1012, 1021, 1102, 1120], [1013, 1031, 1103, 1130], [1014, 1041, 1104, 1140], [1015, 1051, 1105, 1150], [1016, 1061, 1106, 1160], [1017, 1071, 1107, 1170], [1018, 1081, 1108, 1180], [1019, 1091, 1109, 1190]], rng); }
-else { a = MT.int(1, 9, rng); b = MT.int(0, 9, rng); c = MT.int(1, 9, rng); l = a === b || b === c || a === c ? [] : [a * 100 + b * 10 + c, a * 100 + c * 10 + b, b * 100 + a * 10 + c, b * 100 + c * 10 + a, c * 100 + a * 10 + b, c * 100 + b * 10 + a]; }
-for (i = 0, x = []; i < l.length; i++) if (l[i] > 99) x.push(l[i]);
-v = MT.shuffle(x, rng).slice(0, 3);
-} while (v.length < 3);
-}
-v = MT.shuffle(v, rng); best = want === 'greatest' ? Math.max.apply(null, v) : Math.min.apply(null, v);
-s = {choices: [], answer: v.indexOf(best)}; for (i = 0; i < 3; i++) s.choices.push({label: W(v[i])});
-h = Math.min.apply(null, v);   // what the first look tells you
-return build(put({data: {nums: v, want: want},
-hint: h < 100 ? 'Look at the hundreds first. No hundreds means it is under 100.' : h > 999 ? 'They all have 1 thousand. Look at the hundreds next.' : tier === 3 ? 'Same digits, mixed up. Look at the hundreds first.' : 'The hundreds all match. Look at the tens next.',
-hint2: 'Go left to right. ' + (tier === 3 ? 'If the hundreds match, look at the tens.' : 'If the tens match, look at the ones.')},
-MT.pick(COMPARE, rng), want === 'greatest' ? {m: 'most', h: 'heaviest', l: 'longest'} : {m: 'fewest', h: 'lightest', l: 'shortest'}), s);
-});
-var LINE = [
-['Meet me at the flag. Marks go up by {s} miles. Take that mile sign.', 'miles'], ['A truck is stuck at the flag. Marks go up by {s}. Go to that mile.', 'miles'],
-['Drop the load at the flag. Marks go up by {s}. Go to that mile.', 'miles'], ['The tow truck is at the flag. Marks go up by {s}. Go to that mile.', 'miles'],
-['A bridge is out at the flag. Marks go up by {s}. Which mile is it?', 'miles'], ['A tire fell off at the flag. Marks go up by {s}. Go to that mile.', 'miles'],
-['Ducks sit on the road at the flag. Marks go up by {s}. Find that mile.', 'miles']
-];
-add('2.line', '2.2(F)', 'number', 'name the whole number that corresponds to a specific point on a number line', function (tier, rng) {
-var step = tier === 1 ? 10 : tier === 2 ? 100 : any(rng, 5, 20, 25, 50), k = 10, from = 0, i, to, at, sl, x, v;
-if (tier === 3) { k = MT.int(4, 10, rng); from = step === 5 ? MT.int(0, 40, rng) * 10 : MT.int(0, Math.floor((1200 - k * step) / 100), rng) * 100; }
-to = from + k * step; i = MT.int(tier === 3 ? 2 : 1, k - 1, rng); at = from + i * step;
-sl = [at - step, at + step, to - i * step]; if (tier === 3) sl.push(from + i * (step === 5 ? 1 : 10), step === 25 ? from + i * 20 : at + step);
-for (x = [], v = 0; v < sl.length; v++) if (sl[v] > from && sl[v] < to) x.push(sl[v]);
-return build(put({data: {from: from, to: to, step: step, at: at}, show: {p: 'line', from: from, to: to, step: step, at: at, labels: 'ends'},
-hint: 'Start at ' + W(from) + '. Go up ' + step + ' for each mark until you hit the flag.',
-hint2: i === 1 ? 'It is just 1 mark past 0. Go up one time.' : 'It is ' + i + ' marks past ' + W(from) + '. Go up ' + step + ' each time.'}, MT.pick(LINE, rng), {s: step}),
-signs(at, x, step, to - 1, W, rng));
-});
-var MORE = [
-['The stack has {n} bricks. Add {d} more. Go to the new count.', 'bricks'], ['You drove {n} miles. Go {d} more. Stop at that mile.', 'miles'], ['The barn has {n} bales. {d} more come in. Go to the new count.', 'hay'],
-['The load is {n} pounds. Add {d} more. Go to the new weight.', 'rocks'], ['The bin has {n} bolts. Drop in {d} more. Go to the new count.', 'bolts'], ['We baked {n} rolls. Bake {d} more. Take the whole batch.', 'bread']
-], LESS = [
-['The load is {n} pounds. Make it {d} less. Go to the new weight.', 'rocks'], ['The old road is {n} miles. The new one is {d} less. Take it.', 'miles', 'fork'],
-['We hauled {n} bricks. This time haul {d} less. Go get that load.', 'bricks'], ['We pumped {n} gallons. This time pump {d} less. Go to that pump.', 'fuel'],
-['That bin has {n} bolts. We want {d} less. Go get that bin.', 'bolts'], ['We sold {n} bales. This time bring {d} less. Go get that load.', 'hay']
-];
-add('2.jump', '2.7(B)', 'number', 'determine the number that is 10 or 100 more or less than a given number up to 1,200', function (tier, rng) {
-var n, d, r, ten, up = rng() < 0.5, sl, o, cross, hi = tier === 1 ? 200 : tier === 2 ? 999 : 1200, lo = tier === 2 ? 110 : 11;
-do {
-ten = rng() < (tier === 3 ? 0.7 : 0.6); d = (ten ? 10 : 100) * (up ? 1 : -1);
-if (tier < 3) n = MT.int(lo, hi, rng);
-else if (ten) n = up ? MT.int(1, 11, rng) * 100 - MT.int(1, 10, rng) : MT.int(1, 11, rng) * 100 + MT.int(0, 9, rng);
-else n = up ? MT.int(900, 999, rng) : MT.int(1000, 1099, rng);
-r = n + d; cross = Math.floor(n / 100) !== Math.floor(r / 100);
-} while (r < 1 || r > hi || (tier < 3 && ten && cross) || (!ten && tier === 1 && r < 5));
-o = ten ? 100 : 10; sl = [n + (up ? o : -o), n + (up ? 1 : -1), n - d];
-if (tier === 3) sl = ten ? [up ? r - 100 : r + 100, n + (up ? o : -o), n + (up ? 1 : -1)] : [up ? r - 1000 : 0, n + (up ? o : -o), up ? n + 1 : n - 200, n - d];   // the next place never moved
-return build(put({data: {n: n, d: d},
-hint: 'That is one ' + (ten ? 'ten' : 'hundred') + (up ? ' more.' : ' less.') + (!ten && n < 100 ? ' There are no hundreds in ' + n + ' yet.' : tier < 3 ? ' Start at the ' + (ten ? 'tens' : 'hundreds') + ' digit.' : ten ? ' This time the hundreds change too.' : up ? ' What comes after 9 hundreds?' : ' How many hundreds are in 1,000?'),
-hint2: tier === 3 ? ten ? W(n) + ' is ' + Math.floor(n / 10) + ' tens and ' + n % 10 + (n % 10 === 1 ? ' one' : ' ones') + '. Make it one ten ' + (up ? 'more.' : 'less.')
-: up ? '9 hundreds and 1 more make 10 hundreds. Keep the rest.' : 'Take 1 hundred from 10 hundreds. Keep the rest.'
-: !ten && n < 100 ? 'Keep the ' + n + ' and put 1 hundred in front of it.' : 'Only the ' + (ten ? 'tens' : 'hundreds') + ' digit moves. Make it one ' + (up ? 'bigger.' : 'smaller.')},
-MT.pick(up ? MORE : LESS, rng), {n: W(n), d: Math.abs(d)}),
-signs(r, sl, 10, 1200, W, rng));
-});
-var F_ADD = [
-['The truck has {a} crates. Load {b} more. Go to the new count.', 'crates'], ['Put {a} tires in front and {b} in back. Take the sign for them all.', 'tires'],
-['{a} trucks are parked. {b} more pull in. Take the sign for them all.', 'trucks'], ['Load {a} red cans and {b} blue cans. Take the sign for them all.', 'cans'],
-['Load {a} feed sacks, then {b} more. Take the sign for them all.', 'feed'], ['Stack {a} bales, then {b} more. Take the sign for them all.', 'hay'], ['Drive {a} miles, then {b} more. Stop at that mile.', 'miles']
-], F_SUB = [
-['The truck has {a} crates. {b} come off. Haul what\'s left.', 'crates'], ['{a} trucks are in the yard. {b} drive out. Go to the new count.', 'trucks'],
-['{a} ducks are in the road. {b} waddle off. Go to the new count.', 'ducks', 'any'], ['The rack has {a} tires. We use {b}. Haul what\'s left.', 'tires'], ['{a} cones are up. You knock over {b}. Go to how many still stand.', 'cones'],
-['We have {a} sacks of feed. The farmer takes {b}. Haul what\'s left.', 'feed'], ['The tank has {a} gallons. We use {b}. Go to what\'s left.', 'fuel']
-], F_MISS = [
-['The truck has {a} crates. It holds {b}. Load what still fits.', 'crates'], ['You have {a} tires. You need {b}. Go get the rest.', 'tires'], ['You have {a} sacks of feed. The farm needs {b}. Go get the rest.', 'feed'],
-['{a} lug nuts are on. The truck needs {b}. Go get the rest.', 'bolts'], ['{a} cones are up. The track needs {b}. Go get the rest.', 'cones'], ['You drove {a} miles. You need to go {b}. Take the road for the rest.', 'miles', 'fork'],
-['The tank has {a} gallons. It holds {b}. Pump what still fits.', 'fuel']
-];
-add('2.facts', '2.4(A)', 'addsub', 'recall basic facts to add and subtract within 20 with automaticity', function (tier, rng) {
-var x, y, t, op = any(rng, '+', '-'), r, lo = tier === 1 ? 5 : tier === 2 ? 11 : 12, hi = [12, 18, 20][tier - 1], h, h2, big, a, b;
-do { x = MT.int(2, 10, rng); y = MT.int(2, 10, rng); t = x + y; } while (t < lo || t > hi);
-big = Math.max(x, y);
-if (tier === 3) return build(put({data: {a: x, b: t, op: '+', miss: 1},
-hint: 'Start at ' + x + '. Count up until you get to ' + t + '.', hint2: x < 10 ? 'From ' + x + ' to 10 is ' + (10 - x) + '. Then go from 10 to ' + t + '.' : t + ' is 1 ten and how many more?'}, MT.pick(F_MISS, rng), {a: x, b: t}),
-signs(y, [y - 1, y + 1, y + 2, y - 2].concat(t), 1, 20, W, rng));   // t: took the full load
-if (op === '+') { a = x; b = y; r = t; } else { a = t; b = x; r = y; }
-if (op === '+') { h = 'Start at ' + big + '. Count up ' + (t - big) + ' more.'; h2 = t > 10 && big < 10 ? big + ' needs ' + (10 - big) + ' to make 10. Then add ' + (t - 10) + ' more.' : 'Hold ' + big + ' in your head. Count up ' + (t - big) + ' on your fingers.'; }
-else { h = 'Start at ' + a + '. Count back ' + b + '.'; h2 = a > 10 && b > a - 10 ? 'Take away ' + (a - 10) + ' to get to 10. Then take away ' + (b - a + 10) + '.' : 'Turn it around: ' + b + ' and how many more makes ' + a + '?'; }
-return build(put({data: {a: a, b: b, op: op, miss: 0}, hint: h, hint2: h2}, MT.pick(op === '+' ? F_ADD : F_SUB, rng), {a: a, b: b}),
-signs(r, op === '+' ? [r - 1, r + 1, r + (rng() < 0.5 ? 2 : -2), Math.abs(a - b)] : [r - 1, r + 1, r + (rng() < 0.5 ? 2 : -2)].concat(a, a + b), 1, 30, W, rng));
-});
-var T_ADD = [
-['One truck has {a} logs. The next has {b}. Take the sign for both.', 'logs'], ['Load {a} bales, then {b} more. Take the sign for them all.', 'hay'], ['Drive {a} miles, then {b} more. Stop at that mile.', 'miles'],
-['Pump {a} gallons, then {b} more. Which pump has it right?', 'fuel'], ['Load {a} bricks, then {b} more. Take the sign for them all.', 'bricks'], ['{a} oil cans came in, then {b} more. Take the sign for them all.', 'oil']
-], T_SUB = [
-['The barn has {a} bales. {b} go out. Haul what\'s left.', 'hay'], ['The lot has {a} tires. We sell {b}. Haul what\'s left.', 'tires'], ['The trip is {a} miles. You drove {b}. Take the sign for the miles left.', 'miles'],
-['The tank had {a} gallons. We used {b}. Go to what\'s left.', 'fuel'], ['The bin has {a} bolts. The shop uses {b}. Haul what\'s left.', 'bolts'], ['We need {a} logs. We have {b}. Go get the rest.', 'logs']
-], T_MANY = [
-['{k} loads of logs: {l}. Take the sign for them all.', 'logs'], ['{k} trips: {l} miles. Go to the whole drive.', 'miles'], ['{k} bins of bolts: {l}. Take the sign for them all.', 'bolts'],
-['{k} loads of bales: {l}. Take the sign for them all.', 'hay'], ['{k} fuel stops: {l} gallons. Go to the full count.', 'fuel'], ['{k} boxes of cans: {l}. Take the sign for them all.', 'cans'],
-['{k} piles of bricks: {l}. Take the sign for them all.', 'bricks']
-];
-add('2.two', '2.4(B)', 'addsub', 'add up to four two-digit numbers and subtract two-digit numbers using mental strategies and algorithms', function (tier, rng) {
-var a, b, r, op, l, k, i, ones, tens, sl, re;
-if (tier === 3) {
-k = any(rng, 3, 3, 4); l = []; do { for (i = 0, l = [], ones = 0; i < k; i++) { l.push(MT.int(11, k === 3 ? 48 : 35, rng)); ones += l[i] % 10; } } while (ones < 10);
-r = sum(l); tens = r - ones;
-sl = [r - 10, r + 10, r + 10, r + 20, r - l[k - 1], r - l[MT.int(0, k - 1, rng)], tens + ones % 10, r + any(rng, -1, 1)];
-return build(put({data: {nums: l, op: '+'},
-hint: 'Add all the ones first. They go past 9, so carry.', hint2: 'All the tens make ' + tens + '. All the ones make ' + ones + '.'}, MT.pick(T_MANY, rng), {k: k === 3 ? 'Three' : 'Four', l: listed(l)}), signs(r, sl, 10, 200, W, rng));
-}
-do {
-op = i ? op : any(rng, '+', '-'); i = 1; a = MT.int(tier === 1 ? 12 : 21, 98, rng); b = MT.int(11, op === '+' ? 89 : 88, rng); r = calc(a, b, op);
-re = op === '+' ? a % 10 + b % 10 > 9 : a % 10 < b % 10;
-} while (r < 4 || re !== (tier === 2) || (tier === 1 && r > 99) || r > 170);
-sl = tier === 2 ? op === '+' ? [r - 10, r + 10, r - 10, r + any(rng, -1, 1), Math.abs(a - b)] : [lazy(a, b, '-'), r + 10, r - 10, r + any(rng, -1, 1)] : [r + 10, r - 10, r + any(rng, -1, 1), calc(a, b, op === '+' ? '-' : '+')];
-return build(put({data: {nums: [a, b], op: op},
-hint: op === '+' ? tier === 2 ? 'Add the ones first. They go past 9, so carry a ten.' : 'Add the ones first. Then add the tens.' : tier === 2 ? 'Look at the ones first. There aren\'t enough, so break up a ten.' : 'Take away the ones first. Then take away the tens.',
-hint2: working(a, b, op)}, MT.pick(op === '+' ? T_ADD : T_SUB, rng), {a: a, b: b}), signs(r, sl, 10, 200, W, rng));
-});
-var STORY = {
-'+': [['The farm had {a} hens. Then {b} more came. Take the sign for them all.', 'hens', 'any'], ['Haul {a} bricks Monday and {b} Tuesday. Take the sign for them all.', 'bricks'], ['Load {a} sacks of corn and {b} of oats. Take the sign for them all.', 'feed'],
-['Drive {a} miles north, then {b} miles east. Go to the whole trip.', 'miles'], ['{a} fans came to the truck show, then {b} more. Go to the full count.', 'fans'], ['The bakery made {a} rolls, then {b} more. Take the whole batch.', 'bread']],
-'-': [['The bakery had {a} rolls. It sold {b}. Haul what\'s left.', 'bread'], ['The load was {a} pounds. {b} came off. Go to the new weight.', 'rocks'], ['The beach is {a} miles away. You drove {b}. Go to the miles left.', 'miles'],
-['We need {a} bricks. We have {b}. Go get the rest.', 'bricks'], ['The farm had {a} pumpkins. It sold {b}. Haul what\'s left.', 'pumpkins'], ['The show has {a} seats. {b} are full. Go to how many are empty.', 'seats']],
-'+-': [['We had {a} bales. {b} came in, then {c} went out. Haul what\'s left.', 'hay'], ['A load is {a} pounds. Add {b}, take off {c}. Go to the new weight.', 'rocks'],
-['We had {a} bolts. We got {b} more, then used {c}. Haul what\'s left.', 'bolts'], ['A tank has {a} gallons. Add {b}, then use {c}. Which pump is right?', 'fuel']],
-'-+': [['We had {a} bolts. We used {b}, then got {c}. Go to the new count.', 'bolts'], ['A load is {a} pounds. Take off {b}, add {c}. Go to the new weight.', 'rocks'],
-['We had {a} eggs. We sold {b}, then got {c}. Go to the new count.', 'eggs'], ['We had {a} tires. We sold {b}, then got {c}. Go to the new count.', 'tires']],
-'--': [['We need {a} bricks. We got {b}, then {c}. Go get the rest.', 'bricks'], ['The trip is {a} miles. We drove {b}, then {c}. Go to the miles left.', 'miles'],
-['We had {a} bales. {b} got hauled off, then {c}. Haul what\'s left.', 'hay'], ['We had {a} rolls. We sold {b}, then {c}. Haul what\'s left.', 'bread']],
-'++': [['Haul {a} bricks, then {b}, then {c}. Take the sign for them all.', 'bricks'], ['Drive {a} miles, then {b}, then {c}. Go to the whole trip.', 'miles'],
-['Load {a} sacks of corn, {b} of oats, {c} of rice. Take the full load.', 'feed'], ['We need {a} eggs, then {b}, then {c}. Take the sign for them all.', 'eggs']]
-};
-add('2.story', '2.4(C)', 'addsub', 'solve one-step and multi-step word problems involving addition and subtraction within 1,000 using a variety of strategies', function (tier, rng) {
-var ops, a, b, c, m, r, sl, o2, d, w;
-if (tier < 3) {
-ops = [any(rng, '+', '-')];
-do { if (tier === 1) { a = MT.int(12, 99, rng); b = MT.int(6, 88, rng); } else { a = MT.int(110, 990, rng); b = MT.int(45, 880, rng); } r = calc(a, b, ops[0]); } while (r < (tier === 1 ? 5 : 25) || r > (tier === 1 ? 100 : 1000));
-w = ops[0]; sl = [lazy(a, b, w), r + 10, r - 10, calc(a, b, w === '+' ? '-' : '+')]; if (tier === 2) sl.push(r + 100, r - 100);
-return build(put({data: {a: a, b: b, ops: ops},
-hint: (w === '+' ? 'Two parts go together, so add.' : 'You want what is left, so take away.') + ' Start with the ones.',
-hint2: working(a, b, w)}, MT.pick(STORY[w], rng), {a: a, b: b}), signs(r, sl, 10, 1000, W, rng));
-}
-ops = MT.pick([['+', '-'], ['-', '+'], ['-', '-'], ['+', '+'], ['+', '-'], ['-', '+']], rng);
-do { a = MT.int(8, 88, rng) * 10 + (rng() < 0.4 ? MT.int(1, 9, rng) : 0); b = MT.int(3, 45, rng) * 10 + (rng() < 0.3 ? 5 : 0); c = MT.int(2, 40, rng) * 10 + (rng() < 0.3 ? 5 : 0); m = calc(a, b, ops[0]); r = calc(m, c, ops[1]); }
-while (m < 20 || m > 1000 || r < 15 || r > 1000 || b === c);
-o2 = ops[1] === '+' ? '-' : '+'; d = calc(a, b, ops[0] === '+' ? '-' : '+');
-sl = [m, calc(m, c, o2), calc(d, c, ops[1]), r + any(rng, 10, -10), r + any(rng, 100, -100), calc(a, c, ops[1])];   // stopped after one step, went the other way, skipped a part
-return build(put({data: {a: a, b: b, c: c, ops: ops},
-hint: 'Two steps. First ' + (ops[0] === '+' ? 'add ' + b + ' to ' + a : 'take ' + b + ' from ' + a) + '. Then use the ' + c + '.',
-hint2: (ops[0] === '+' ? 'First add ' + b + '. That makes ' : 'First take away ' + b + '. That leaves ') + W(m) + '. Now ' + (ops[1] === '+' ? 'add ' : 'take away ') + c + '.'}, MT.pick(STORY[ops.join('')], rng), {a: a, b: b, c: c}), signs(r, sl, 10, 1000, W, rng));
-});
-var COINS = [
-['These coins were in the cup holder. Take the sign for this much money.', 'money'], ['These fell out of the truck seat. Go to the same money.', 'money'], ['Here is your change from the gas station. Go to the same money.', 'money'],
-['Haul in the tip jar. Take the sign for this much money.', 'money', 'bakery gas'], ['You found these coins in the mud. Go to the same money.', 'money']
-], COINS_BIG = [['You have these coins for the toll. Take the road for this much money.', 'money', 'fork'], ['The air pump took these coins. Which pump took this much money?', 'money', 'gas']];   // too much for a few cents
-add('2.coins', '2.5(A)', 'money', 'determine the value of a collection of coins up to one dollar', function (tier, rng) {
-var c, r, n, k, two, l = [], run = 0, i, V = [['q', 25], ['d', 10], ['n', 5], ['p', 1]], lo = [6, 35, 41][tier - 1];
-do {
-c = {p: 0, n: 0, d: 0, q: 0};
-if (tier === 3) c = {p: MT.int(1, 4, rng), n: MT.int(1, 3, rng), d: MT.int(1, 4, rng), q: MT.int(1, 3, rng)};
-else {
-two = MT.pick(tier === 1 ? [['d', 'p'], ['n', 'p'], ['d', 'n']] : [['q', 'd'], ['q', 'n'], ['q', 'p'], ['d', 'n'], ['d', 'p']], rng);
-for (k = 0; k < 2; k++) c[two[k]] = MT.int(1, {q: 3, d: tier === 1 ? 4 : 8, n: 5, p: 4}[two[k]], rng);
-}
-r = c.p + 5 * c.n + 10 * c.d + 25 * c.q; n = c.p + c.n + c.d + c.q;
-} while (n < 3 || n > 11 || r < lo || r > (tier === 1 ? 50 : 100));
-for (k = 0; k < 4; k++) for (i = 0; i < c[V[k][0]]; i++) { run += V[k][1]; l.push(run); }
-k = []; if (c.n !== c.d) k.push(c.p + 10 * c.n + 5 * c.d + 25 * c.q);   // nickels and dimes mixed up
-if (c.q) k.push(r - 5 * c.q, r - 15 * c.q); if (c.p) k.push(r + 4 * c.p, r - c.p); if (c.n) k.push(r - 5, r + 5); if (c.d) k.push(r + 10, r - 10);
-for (i = 0, two = []; i < k.length; i++) if (k[i] > 2) two.push(k[i]);
-return build(put({data: {coins: c}, show: {p: 'cash', bills: {1: 0, 5: 0, 10: 0, 20: 0}, coins: {p: c.p, n: c.n, d: c.d, q: c.q}},
-hint: 'Start with the ' + (c.q ? 'quarters. Each one is 25\u00a2.' : c.d ? 'dimes. Each one is 10\u00a2.' : 'nickels. Each one is 5\u00a2.') + ' Then count on.',
-hint2: 'Count on: ' + l.slice(0, Math.min(5, Math.max(2, l.length - 2))).join(', ') + '. Keep going.'}, MT.pick(r < 25 ? COINS : COINS.concat(COINS_BIG), rng)), signs(r, two, 1, 125, F.cents, rng));
-});
-var NAME = [
-['You have {c}. Go to the same money.', 'money'], ['One bolt costs {c}. Find its price tag.', 'bolts'], ['You found {c} in the truck. Go to the same money.', 'money'],
-['The tip jar has {c} in it. Go to the same money.', 'money', 'bakery gas'], ['Your change is {c}. Go to the same money.', 'money'], ['One little screw costs {c}. Find its price tag.', 'bolts']
-], NAME_BIG = [   // too much for a few cents
-['The toll is {c}. Take the road with that toll.', 'money', 'fork'], ['The air pump takes {c}. Go to the pump with that price.', 'money', 'gas'], ['A truck sticker is {c}. Find its price tag.', 'money']
-];
-add('2.name', '2.5(B)', 'money', 'use the cent symbol, dollar sign, and the decimal point to name the value of a collection of coins', function (tier, rng) {
-var c, sl, x = rng();
-if (tier === 1) c = MT.int(11, 99, rng); else if (tier === 2) c = MT.int(1, 9, rng);
-else c = x < 0.25 ? 100 : x < 0.5 ? MT.int(1, 9, rng) : x < 0.75 ? MT.int(1, 9, rng) * 10 : MT.int(11, 99, rng);
-if (c === 100) sl = [10, 1000, 10000, 1]; else if (c < 10) {   // point in the wrong place, or one coin miscounted (so the right sign isn't always the smallest)
-x = rng(); sl = x < 0.35 || c === 1 ? [c * 10, c * 100] : x < 0.75 || c < 3 ? [any(rng, c * 10, c * 100), c - 1] : [c - 1, any(rng, 1, c - 2)];
-} else if (c % 10 === 0) sl = [c / 10, c * 10, c * 100]; else sl = [c * 10, c * 100, c % 10 * 10 + Math.floor(c / 10), c % 10 * 10 + Math.floor(c / 10)];
-x = Math.floor(c / 10); return build(put({data: {cents: c},
-hint: c === 100 ? 'How many cents make one whole dollar?' : 'Is it less than a dollar? Then there is a 0 in front of the point.',
-hint2: c === 100 ? '100\u00a2 is 1 whole dollar with no cents left over.' : c < 10 ? 'Dimes go first, then pennies. With no dimes, put a 0.' : 'After the point: ' + x + (x === 1 ? ' dime' : ' dimes') + ' first, then ' + (c % 10) + (c % 10 === 1 ? ' penny.' : ' pennies.')},
-MT.pick(c < 25 ? NAME : NAME.concat(NAME_BIG), rng), {c: F.cents(c)}),
-signs(c, sl, 1, 10000, F.money, rng));
-});
-var GROUPS = [
-['Here is 1 truckload. Fill {g} trucks, {e} crates on each. Get enough.', 'crates', 0, 'crate'], ['Here is 1 rack. Fill {g} racks, {e} tires on each. Get enough.', 'tires', 0, 'tire'],
-['Here is 1 load. Fill {g} trailers, {e} barrels on each. Get enough.', 'barrels', 0, 'barrel'], ['Here is 1 shelf. Fill {g} shelves, {e} oil cans on each. Get enough.', 'oil', 0, 'barrel'],
-['Here is 1 box. Fill {g} boxes, {e} apples in each. Get enough.', 'apples', 0, 'apple'], ['Here is 1 stack. {g} road crews need {e} cones each. Get enough.', 'cones', 0, 'cone'],
-['Here is 1 pond. {g} ponds have {e} ducks each. Get lunch for every duck.', 'ducks', 0, 'duck']
-];
-add('2.groups', '2.6(A)', 'muldiv', 'describe contextual multiplication situations in which equivalent sets of concrete objects are joined', function (tier, rng) {
-var g, e, r, l = [], i, k = MT.pick(GROUPS, rng);
-if (tier === 1) { g = MT.int(2, 5, rng); e = MT.int(2, 5, rng); } else if (tier === 2) { g = MT.int(3, 5, rng); e = any(rng, 3, 4, 5, 10); } else { g = MT.int(6, 10, rng); e = any(rng, 2, 3, 4, 5, 10); }
-r = g * e; for (i = 1; i <= Math.min(3, g - 1); i++) l.push(i * e);
-return build(put({data: {g: g, each: e}, show: {p: 'items', k: k[3], n: e, lay: 'row'},
-hint: 'Count by ' + e + 's. Say one number for each group.', sayHint: 'Count by ' + (e === 10 ? 'tens' : ['twos', 'threes', 'fours', 'fives'][e - 2]) + '. Say one number for each group.',
-hint2: 'Say ' + g + ' numbers: ' + l.join(', ') + (g > 4 ? ' and keep going.' : ' and one more.')}, k, {g: g, e: e}),
-signs(r, [g + e, r - e, r + e, r + g, r - g], 1, 110, W, rng));
-});
-var SHARE = [
-['Split {t} crates evenly on {g} trucks. Take the load for one truck.', 'crates', 0, 'crate'], ['Put {t} tires evenly on {g} racks. Take enough for one rack.', 'tires', 0, 'tire'], ['{g} barns share {t} barrels evenly. Take the load for one barn.', 'barrels', 0, 'barrel'],
-['Put {t} oil cans evenly on {g} shelves. Take enough for one shelf.', 'oil', 0, 'barrel'], ['Pack {t} apples evenly in {g} boxes. Take enough for one box.', 'apples', 0, 'apple'], ['{g} road crews share {t} cones evenly. Take enough for one crew.', 'cones', 0, 'cone']
-];
-add('2.share', '2.6(B)', 'muldiv', 'describe contextual division situations in which a set of concrete objects is separated into equivalent sets', function (tier, rng) {
-var g, e, t, k = MT.pick(SHARE, rng), lo = [4, 13, 26][tier - 1], hi = [12, 25, 50][tier - 1];
-do { g = tier === 3 ? any(rng, 3, 4, 5, 6, 10) : MT.int(2, 5, rng); e = MT.int(2, 10, rng); t = g * e; } while (t < lo || t > hi);
-return build(put({data: {total: t, g: g}, show: {p: 'items', k: k[3], n: t, lay: 'scatter', seed: t * 11 + g},
-hint: 'Give one to each of the ' + g + '. Go around again until all ' + t + ' are gone.',
-hint2: 'Once around uses ' + g + (e > 2 ? '. Twice uses ' + 2 * g : '') + '. How many times uses ' + t + '?'}, k, {t: t, g: g}),
-signs(e, [e - 1, e + 1, e + 2, g, t - g], 1, 50, W, rng));   // t - g: went around once and stopped
-});
-var PART = {2: 'one half', 4: 'one fourth', 8: 'one eighth'}, CUT = [
-['rectangle', 'The truck bed is split in {n} equal parts. Fill one. Find its sign.', 'rocks', 'any'], ['circle', 'The pizza is cut in {n} equal parts. Haul one to me. Take its sign.', 'pizza'],
-['rectangle', 'This mud is split in {n} equal parts. We need one. Take its sign.', 'mud'], ['circle', 'This pie is cut in {n} equal parts. Haul one away. Take its sign.', 'pie', 'bakery warehouse'],
-['rectangle', 'This board is cut in {n} equal parts. We need one. Take its sign.', 'boards'], ['circle', 'This cookie is cut in {n} equal parts. Haul one away. Take its sign.', 'cookies', 'bakery warehouse']
-], CUT3 = [
-['square', 'This parking lot is split in equal parts. Park in one. Find its sign.', 'trucks'], ['square', 'This pan of brownies is cut in equal parts. Grab one. Take its sign.', 'cookies', 'bakery warehouse'],
-['square', 'This field is split in equal parts. Plow one. Find its sign.', 'feed', 'any'], ['bar', 'This long board is cut in equal parts. We need one. Take its sign.', 'boards'],
-['bar', 'This steel pipe is cut in equal parts. We need one. Take its sign.', 'pipes'], ['bar', 'This road is split in equal parts. Pave one. Find its sign.', 'miles'], ['square', 'This tarp is cut in equal parts. We need one. Take its sign.', 'tarps']
-];
-add('2.part', '2.3(A)', 'frac', 'partition objects into equal parts and name the parts, including halves, fourths, and eighths, using words', function (tier, rng) {
-var n = tier === 1 ? any(rng, 2, 4) : any(rng, 2, 4, 8), k = MT.pick(tier === 3 ? CUT3 : CUT, rng), v = MT.shuffle([2, 4, 8], rng), c = [], i;
-for (i = 0; i < 3; i++) c.push({label: PART[v[i]]});
-return build(put({data: {parts: n}, show: k[0] === 'bar' ? {p: 'fbar', n: 1, d: n} : {p: 'cut', s: k[0], n: n, on: 1, even: true},
-hint: 'Count all the equal parts. That count gives one part its name.', hint2: '2 parts are halves. 4 are fourths. 8 are eighths. Count yours.'}, k.slice(1), {n: n}),
-{choices: c, answer: v.indexOf(n)});
-});
-var CUTS = [['board', 'boards'], ['pipe', 'pipes'], ['log', 'logs'], ['rope', 'rope'], ['hose', 'hoses'], ['pizza', 'pizza'], ['pie', 'pie', 'bakery warehouse'], ['cake', 'cake', 'bakery warehouse']], PIECE = ['Get me the {w} piece.', 'We need the {w} piece.', 'Haul the {w} piece.'];
-add('2.morepart', '2.3(B)', 'frac', 'the more fractional parts used to make a whole, the smaller the part', function (tier, rng) {
-var v = MT.shuffle(tier === 1 ? MT.pick([[2, 8], [2, 4], [4, 8]], rng) : (tier === 2 ? MT.shuffle([2, 3, 4, 6, 8], rng) : MT.shuffle([2, 3, 4, 5, 6, 8], rng)).slice(0, 3), rng), want = any(rng, 'biggest', 'smallest'),
-best = Math[want === 'biggest' ? 'min' : 'max'].apply(null, v), c = [], i, k = MT.pick(CUTS, rng), l;
-for (i = 0; i < v.length; i++) c.push({label: v[i] + ' parts'});
-l = v.length === 2 ? v.join(' or ') : v[0] + ', ' + v[1] + ' or ' + v[2];
-return build(put({data: {parts: v, want: want}, show: k[0] === 'pizza' || k[0] === 'pie' || k[0] === 'cake' ? {p: 'cut', s: 'circle', n: 1, on: 0, even: true} : {p: 'fbar', n: 0, d: 1},
-hint: 'Think of sharing one pie. If more friends come, does your slice grow or shrink?', hint2: 'More parts, smaller pieces. Fewer parts, bigger pieces.'},
-['Cut the ' + k[0] + ' in ' + l + ' equal parts. ' + MT.pick(PIECE, rng), k[1], k[2]], {w: want}), {choices: c, answer: v.indexOf(best)});
-});
+  var MT = root.MT = root.MT || {}, F = MT.fmt, W = F.whole;
+
+  // ---------- helpers ----------
+  // where a cargo belongs; not listed = anywhere. The farm and the gravel yard only take crate loads, so each has another place too
+  var AT = {hay: 'farm warehouse', feed: 'farm warehouse', bread: 'bakery', fuel: 'gas', bricks: 'gravel warehouse', rocks: 'gravel warehouse fork', bolts: 'warehouse gas', tires: 'gas warehouse',
+    logs: 'warehouse fork', boards: 'warehouse fork', cans: 'warehouse gas', oil: 'gas warehouse', cones: 'fork warehouse', barrels: 'warehouse gas', apples: 'farm bakery', pumpkins: 'farm bakery', eggs: 'farm bakery'};
+  function put(o, w, m) { var a = w[2] || AT[w[1]]; o.ask = fill(w[0], m || {}); o.cargo = w[1]; if (a && a !== 'any') o.at = a.split(' '); return o; }
+  function fill(t, m) { return t.replace(/\{(\w+)\}/g, function (all, k) { return m[k]; }); }
+  // the same words for a voice: no signs, no commas inside numbers
+  function ear(t) {
+    return t.replace(/(\d),(?=\d{3})/g, '$1').replace(/ \+ /g, ' plus ').replace(/ = /g, ' makes ')
+      .replace(/\$(\d+)\.(\d\d)/g, function (a, d, c) { return +d + (+d === 1 ? ' dollar' : ' dollars') + (+c ? ' and ' + (+c) + ' cents' : ''); })
+      .replace(/\b1\u00a2/g, '1 cent').replace(/\u00a2/g, ' cents');
+  }
+  // The right number plus two slips, near misses only if the slips run out. How many sit under the right one is drawn first, so "the middle one"
+  // is luck. A one-digit right sign gets one longer sign at most, or it would stand out. Every sign is over `min`, up to `max`
+  function signs(right, slips, unit, max, fmt, rng, min) {
+    var v = [right], c = [], i, k, low = MT.int(0, 2, rng), room = [low, 2 - low];
+    function take(x) {
+      var s = x < right ? 0 : 1; if (v.length > 2 || room[s] < 1 || x <= (min || 0) || x > max || v.indexOf(x) >= 0) return;
+      if (fmt === W && right < 10 && x > 9 && Math.max.apply(null, v) > 9) return; v.push(x); room[s]--;
+    }
+    function deal(far) { for (i = 0; i < slips.length; i++) take(slips[i]); for (k = 1; k <= far && v.length < 3; k++) { take(right + k * unit); take(right - k * unit); } }
+    if (fmt === W && right < 10) unit = 1;
+    slips = MT.shuffle(slips, rng); deal(3); room = [2, 2]; deal(99);   // no room on that side: take what fits
+    v = MT.shuffle(v, rng); for (i = 0; i < 3; i++) c.push({label: fmt(v[i])});
+    return {choices: c, answer: v.indexOf(right)};
+  }
+  function build(o, s) {
+    o.mode = 'pick'; o.show = o.show || null; o.say = o.say || ear(o.ask); o.sayHint = o.sayHint || ear(o.hint); o.sayHint2 = o.sayHint2 || ear(o.hint2);
+    o.choices = s.choices; o.answer = s.answer; return o;
+  }
+  function add(id, code, skill, quote, make) { MT.math.add({id: id, code: code, quote: quote, band: 2, skill: skill, tiers: 3, make: make}); }
+  function any(rng) { return MT.pick(Array.prototype.slice.call(arguments, 1), rng); }
+  function places(n) { return [Math.floor(n / 1000), Math.floor(n / 100) % 10, Math.floor(n / 10) % 10, n % 10]; }
+  function parts(n) { var d = places(n), u = [1000, 100, 10, 1], o = [], i; for (i = 0; i < 4; i++) if (d[i]) o.push(d[i] * u[i]); return o; }
+  function plus(l) { var o = [], i; for (i = 0; i < l.length; i++) o.push(W(l[i])); return o.join(' + '); }
+  function sum(l) { var s = 0, i; for (i = 0; i < l.length; i++) s += l[i]; return s; }
+  // column by column, nothing carried (+), or the small digit always taken from the big one (-)
+  function lazy(a, b, op) {
+    var r = 0, u, x, y; for (u = 1; u <= 1000; u *= 10) { x = Math.floor(a / u) % 10; y = Math.floor(b / u) % 10; r += (op === '+' ? (x + y) % 10 : Math.abs(x - y)) * u; } return r;
+  }
+  function calc(a, b, op) { return op === '+' ? a + b : a - b; }
+  function listed(l) { var s = [], i; for (i = 0; i < l.length; i++) s.push(W(l[i])); return s.slice(0, -1).join(', ') + ' and ' + s[s.length - 1]; }
+  // working for two numbers, stopping one step short
+  function working(a, b, op) {
+    var u = b >= 100 ? 100 : 10, big = b - b % u, m = op === '+' ? a + big : a - big;
+    if (!big) return 'Start at ' + W(a) + ' and count ' + (op === '+' ? 'up ' : 'back ') + b + '.';
+    if (big === b) return 'Start at ' + W(a) + ' and count ' + (op === '+' ? 'up' : 'back') + ' by ' + (u === 100 ? 'hundreds.' : 'tens.');
+    return op === '+' ? 'Start at ' + W(a) + '. Add ' + big + ' to get ' + W(m) + '. Then add ' + (b - big) + '.' : 'Take away ' + big + ' first. That leaves ' + W(m) + '. Then take away ' + (b - big) + '.';
+  }
+
+  // ---------- 2.expand ----------
+  var TO_NUM = [
+    ['The ticket says {x} crates. Drive to that number.', 'crates'], ['{x} bricks are on the truck. Take the sign for them all.', 'bricks'],
+    ['The farm needs {x} bales. Go to that number.', 'hay'], ['Load {x} boxes. Take the sign for them all.', 'crates'],
+    ['We need {x} pounds of rocks. Which sign is our load?', 'rocks'], ['Stack up {x} logs. Take the sign for them all.', 'logs'], ['Grab {x} bolts. Go to the bin with that number.', 'bolts']
+  ], TO_PARTS = [
+    ['The ticket says {n} crates. Take the sign that adds up to it.', 'crates'], ['We need {n} bolts. Take the bins that add up to that.', 'bolts'], ['We need {n} logs. Take the stacks that add up to that.', 'logs'],
+    ['The farm wants {n} bales. Take the loads that add up to that.', 'hay'], ['The store wants {n} cans. Take the boxes that add up to that.', 'cans'], ['The bakery needs {n} rolls. Take the trays that add up to that.', 'bread']
+  ];
+  // slips with the parts of a number: two digits trade places, one part lands a place too small or too big
+  function partSlips(p) {
+    var o = [], i, j, x, c, k;
+    for (i = 0; i < p.length; i++) for (j = i + 1; j < p.length; j++) { x = p.slice(); c = +String(p[i]).charAt(0); k = +String(p[j]).charAt(0); x[i] = k * (p[i] / c); x[j] = c * (p[j] / k); o.push(x); }
+    for (i = 0; i < p.length; i++) { x = p.slice(); if (x[i] >= 10) { x[i] /= 10; o.push(x); } }
+    x = p.slice(); if (x[x.length - 1] < 10) { x[x.length - 1] *= 10; o.push(x); }
+    for (i = 0, k = []; i < o.length; i++) { for (j = 1, c = 1; j < p.length; j++) if (String(o[i][j]).length >= String(o[i][j - 1]).length) c = 0; if (c) k.push(o[i]); }   // still biggest part first
+    return k;
+  }
+  add('2.expand', '2.2(B)', 'number', 'use standard, word, and expanded forms to represent numbers up to 1,200', function (tier, rng) {
+    var n, d, p, to, s, sl = [], i, wrong, good, c, seen, x, u = [1000, 100, 10, 1];
+    do {
+      n = tier === 1 ? rng() < 0.3 ? MT.int(21, 99, rng) : MT.int(111, 199, rng) : tier === 2 ? MT.int(211, 999, rng) : rng() < 0.35 ? MT.int(1002, 1199, rng) : MT.int(102, 990, rng);
+      p = parts(n); d = places(n); x = d.slice(n > 999 ? 0 : n > 99 ? 1 : 2);
+    } while (p.length < 2 || (tier === 3) !== (x.indexOf(0) >= 0));
+    to = n <= 999 && rng() < 0.5 ? 'expanded' : 'number';
+    if (to === 'number') {
+      sl = [d[0] * 1000 + d[1] * 100 + d[3] * 10 + d[2], d[0] * 1000 + d[2] * 100 + d[1] * 10 + d[3]];   // digits in each other's places
+      if (n < 100) sl = [d[3] * 10 + d[2], d[2] * 100 + d[3], n + any(rng, 10, -10)]; else if (tier === 1) sl.push(n - d[2] * 10);   // or the tens left out
+      if (tier === 3) sl.push(+String(n).replace('0', ''), n > 999 ? n - 900 : d[3] ? d[3] * 100 + d[1] : d[2] * 100 + d[1], n > 999 ? n + 9 * (n % 100 ? n % 10 : 0) : (d[3] || d[2]) * 100 + d[1] * 10);   // the empty place left out, or put at the wrong end
+      for (i = 0, x = []; i < sl.length; i++) if (sl[i] >= 10 && sl[i] !== n) x.push(sl[i]);
+      s = signs(n, x, tier === 1 ? 1 : 10, 1200, W, rng);
+      return build(put({data: {n: n, to: to},
+        hint: tier === 3 ? 'Biggest part first. A place with nothing in it gets a 0.' : 'Start with the biggest part. Then see how many tens there are.',
+        hint2: p.length > 2 ? plus(p.slice(0, 2)) + ' = ' + W(p[0] + p[1]) + '. Now add ' + p.slice(2).join(' and ') + '.' : 'Start at ' + W(p[0]) + ' and add ' + p[1] + '.'}, MT.pick(TO_NUM, rng), {x: plus(p)}), s);
+    }
+    wrong = partSlips(p); for (i = 0, x = []; i < wrong.length; i++) x = x.concat(partSlips(wrong[i]));   // a slip, and now and then a slip on a slip
+    wrong = MT.shuffle(wrong.concat(MT.shuffle(x, rng).slice(0, tier === 3 ? 3 : 1)), rng); good = [p]; seen = [n];
+    for (i = 0; good.length < 3 && i < wrong.length; i++) if (seen.indexOf(sum(wrong[i])) < 0 && plus(wrong[i]).length < 13) { seen.push(sum(wrong[i])); good.push(wrong[i]); }
+    while (good.length < 3) {   // slips ran out (a 33 has no digits to trade): one part miscounted by one
+      x = p.slice(); i = MT.int(0, p.length - 1, rng); s = u[4 - String(x[i]).length]; x[i] += any(rng, s, -s);
+      if (x[i] > 0 && x[i] < 10 * s && seen.indexOf(sum(x)) < 0) { seen.push(sum(x)); good.push(x); }
+    }
+    good = MT.shuffle(good, rng); c = []; for (i = 0; i < 3; i++) c.push({label: plus(good[i])});
+    s = n > 99 ? 'hundreds' : 'tens';
+    x = String(p[0]).charAt(0); i = String(p[1]).charAt(0);
+    return build(put({data: {n: n, to: to},
+      hint: 'Look at the first digit in ' + n + '. How many ' + s + ' is it?',
+      hint2: 'The ' + (x === i ? 'first ' : '') + x + ' means ' + p[0] + '. What does the ' + (x === i ? 'next ' : '') + i + ' mean?'}, MT.pick(TO_PARTS, rng), {n: W(n)}), {choices: c, answer: good.indexOf(p)});
+  });
+
+  // ---------- 2.compare ----------
+  var COMPARE = [   // {m} most, {h} heaviest, {l} longest, or the other end
+    ['Each sign shows a pile of bricks. Take the one with the {m}.', 'bricks'], ['The signs show the miles. Take the {l} road.', 'miles', 'fork'], ['The signs show gallons. Fill up at the tank with the {m}.', 'fuel'],
+    ['Each sign shows a bin of bolts. Grab the one with the {m}.', 'bolts'], ['The farm wants the load with the {m} bales. Go get it.', 'hay'], ['Each sign shows a pallet of cans. Grab the one with the {m}.', 'cans'],
+    ['The signs show pounds of rocks. Take the {h} load.', 'rocks'], ['We want the truck with the {m} crates on it. Go get it.', 'crates']
+  ];
+  add('2.compare', '2.2(D)', 'number', 'use place value to compare and order whole numbers up to 1,200', function (tier, rng) {
+    var v, want = any(rng, 'greatest', 'least'), a, b, c, h, i, l, best, s, x;
+    if (tier === 1) {
+      do {   // some with two digits, some past a hundred
+        a = MT.int(3, 9, rng); b = MT.int(1, 9, rng);
+        v = rng() < 0.5 ? [a * 10 + b, b * 10 + a, 100 + MT.int(1, 99, rng)] : [100 + a * 10 + b, 100 + b * 10 + a, 100 + MT.int(5, 99, rng)];
+      } while (v[0] === v[1] || v[0] === v[2] || v[1] === v[2] || Math.min(v[0], v[1]) < 11);
+    } else if (tier === 2) {
+      do {   // same hundreds, two of them with the same tens
+        h = MT.int(2, 9, rng) * 100; a = MT.int(1, 8, rng); b = a + any(rng, -1, 1); v = [h + a * 10 + MT.int(0, 9, rng), h + a * 10 + MT.int(0, 9, rng), h + b * 10 + MT.int(0, 9, rng)];
+      } while (v[0] === v[1]);
+    } else {
+      do {   // one set of digits, three numbers
+        if (rng() < 0.3) { l = MT.pick([[1002, 1020, 1200], [1011, 1101, 1110], [1012, 1021, 1102, 1120], [1013, 1031, 1103, 1130], [1014, 1041, 1104, 1140], [1015, 1051, 1105, 1150], [1016, 1061, 1106, 1160], [1017, 1071, 1107, 1170], [1018, 1081, 1108, 1180], [1019, 1091, 1109, 1190]], rng); }
+        else { a = MT.int(1, 9, rng); b = MT.int(0, 9, rng); c = MT.int(1, 9, rng); l = a === b || b === c || a === c ? [] : [a * 100 + b * 10 + c, a * 100 + c * 10 + b, b * 100 + a * 10 + c, b * 100 + c * 10 + a, c * 100 + a * 10 + b, c * 100 + b * 10 + a]; }
+        for (i = 0, x = []; i < l.length; i++) if (l[i] > 99) x.push(l[i]);
+        v = MT.shuffle(x, rng).slice(0, 3);
+      } while (v.length < 3);
+    }
+    v = MT.shuffle(v, rng); best = want === 'greatest' ? Math.max.apply(null, v) : Math.min.apply(null, v);
+    s = {choices: [], answer: v.indexOf(best)}; for (i = 0; i < 3; i++) s.choices.push({label: W(v[i])});
+    h = Math.min.apply(null, v);   // what the first look tells you
+    return build(put({data: {nums: v, want: want},
+      hint: h < 100 ? 'Look at the hundreds first. No hundreds means it is under 100.' : h > 999 ? 'They all have 1 thousand. Look at the hundreds next.' : tier === 3 ? 'Same digits, mixed up. Look at the hundreds first.' : 'The hundreds all match. Look at the tens next.',
+      hint2: 'Go left to right. ' + (tier === 3 ? 'If the hundreds match, look at the tens.' : 'If the tens match, look at the ones.')},
+      MT.pick(COMPARE, rng), want === 'greatest' ? {m: 'most', h: 'heaviest', l: 'longest'} : {m: 'fewest', h: 'lightest', l: 'shortest'}), s);
+  });
+
+  // ---------- 2.line ----------
+  var LINE = [
+    ['Meet me at the flag. Marks go up by {s} miles. Take that mile sign.', 'miles'], ['A truck is stuck at the flag. Marks go up by {s}. Go to that mile.', 'miles'],
+    ['Drop the load at the flag. Marks go up by {s}. Go to that mile.', 'miles'], ['The tow truck is at the flag. Marks go up by {s}. Go to that mile.', 'miles'],
+    ['A bridge is out at the flag. Marks go up by {s}. Which mile is it?', 'miles'], ['A tire fell off at the flag. Marks go up by {s}. Go to that mile.', 'miles'],
+    ['Ducks sit on the road at the flag. Marks go up by {s}. Find that mile.', 'miles']
+  ];
+  add('2.line', '2.2(F)', 'number', 'name the whole number that corresponds to a specific point on a number line', function (tier, rng) {
+    var step = tier === 1 ? 10 : tier === 2 ? 100 : any(rng, 5, 20, 25, 50), k = 10, from = 0, i, to, at, sl, x, v;
+    if (tier === 3) { k = MT.int(4, 10, rng); from = step === 5 ? MT.int(0, 40, rng) * 10 : MT.int(0, Math.floor((1200 - k * step) / 100), rng) * 100; }
+    to = from + k * step; i = MT.int(tier === 3 ? 2 : 1, k - 1, rng); at = from + i * step;
+    // one mark off, counted from the far end, counted by an easier jump (by 10 and by 100 are the easy ones already, and a short number would stand out)
+    sl = [at - step, at + step, to - i * step]; if (tier === 3) sl.push(from + i * (step === 5 ? 1 : 10), step === 25 ? from + i * 20 : at + step);
+    for (x = [], v = 0; v < sl.length; v++) if (sl[v] > from && sl[v] < to) x.push(sl[v]);
+    return build(put({data: {from: from, to: to, step: step, at: at}, show: {p: 'line', from: from, to: to, step: step, at: at, labels: 'ends'},
+      hint: 'Start at ' + W(from) + '. Go up ' + step + ' at each mark to the flag.',
+      hint2: i === 1 ? 'It is just 1 mark past 0. Go up one time.' : 'It is ' + i + ' marks past ' + W(from) + '. Go up ' + step + ' each time.'}, MT.pick(LINE, rng), {s: step}),
+      signs(at, x, step, to - 1, W, rng, from));
+  });
+
+  // ---------- 2.jump ----------
+  var MORE = [
+    ['The stack has {n} bricks. Add {d} more. Go to the new count.', 'bricks'], ['You drove {n} miles. Go {d} more. Stop at that mile.', 'miles'], ['The barn has {n} bales. {d} more come in. Go to the new count.', 'hay'],
+    ['The load is {n} pounds. Add {d} more. Go to the new weight.', 'rocks'], ['The bin has {n} bolts. Drop in {d} more. Go to the new count.', 'bolts'], ['We baked {n} rolls. Bake {d} more. Take the whole batch.', 'bread']
+  ], LESS = [
+    ['The load is {n} pounds. Make it {d} less. Go to the new weight.', 'rocks'], ['The old road is {n} miles. The new one is {d} less. Take it.', 'miles', 'fork'],
+    ['We hauled {n} bricks. This time haul {d} less. Go get that load.', 'bricks'], ['We pumped {n} gallons. This time pump {d} less. Go to that pump.', 'fuel'],
+    ['That bin has {n} bolts. We want {d} less. Go get that bin.', 'bolts'], ['We sold {n} bales. This time bring {d} less. Go get that load.', 'hay']
+  ];
+  add('2.jump', '2.7(B)', 'number', 'determine the number that is 10 or 100 more or less than a given number up to 1,200', function (tier, rng) {
+    var n, d, r, ten, up = rng() < 0.5, sl, o, cross, hi = tier === 1 ? 200 : tier === 2 ? 999 : 1200, lo = tier === 2 ? 110 : 11;
+    do {
+      ten = rng() < (tier === 3 ? 0.7 : 0.6); d = (ten ? 10 : 100) * (up ? 1 : -1);
+      if (tier < 3) n = MT.int(lo, hi, rng);
+      else if (ten) n = up ? MT.int(1, 11, rng) * 100 - MT.int(1, 10, rng) : MT.int(1, 11, rng) * 100 + MT.int(0, 9, rng);
+      else n = up ? MT.int(900, 999, rng) : MT.int(1000, 1099, rng);
+      r = n + d; cross = Math.floor(n / 100) !== Math.floor(r / 100);
+    } while (r < 1 || r > hi || (tier < 3 && ten && cross) || (!ten && tier === 1 && r < 5));
+    o = ten ? 100 : 10; sl = [n + (up ? o : -o), n + (up ? 1 : -1), n - d];
+    if (tier === 3) sl = ten ? [up ? r - 100 : r + 100, n + (up ? o : -o), n + (up ? 1 : -1)] : [up ? r - 1000 : 0, n + (up ? o : -o), up ? n + 1 : n - 200, n - d];   // the next place never moved
+    return build(put({data: {n: n, d: d},
+      hint: 'That is one ' + (ten ? 'ten' : 'hundred') + (up ? ' more.' : ' less.') + (!ten && n < 100 ? ' There are no hundreds in ' + n + ' yet.' : tier < 3 ? ' Start at the ' + (ten ? 'tens' : 'hundreds') + ' digit.' : ten ? ' This time the hundreds change too.' : up ? ' What comes after 9 hundreds?' : ' How many hundreds are in 1,000?'),
+      hint2: tier === 3 ? ten ? W(n) + ' is ' + Math.floor(n / 10) + ' tens and ' + n % 10 + (n % 10 === 1 ? ' one' : ' ones') + '. Make it one ten ' + (up ? 'more.' : 'less.')
+        : up ? '9 hundreds and 1 more make 10 hundreds. Keep the rest.' : 'Take 1 hundred from 10 hundreds. Keep the rest.'
+        : !ten && n < 100 ? 'Keep the ' + n + ' and put 1 hundred in front of it.' : 'Only the ' + (ten ? 'tens' : 'hundreds') + ' digit moves. Make it one ' + (up ? 'bigger.' : 'smaller.')},
+      MT.pick(up ? MORE : LESS, rng), {n: W(n), d: Math.abs(d)}),
+      signs(r, sl, 10, 1200, W, rng));
+  });
+
+  // ---------- 2.facts ----------
+  var F_ADD = [
+    ['The truck has {a} crates. Load {b} more. Go to the new count.', 'crates'], ['Put {a} tires in front and {b} in back. Take the sign for them all.', 'tires'],
+    ['{a} trucks are parked. {b} more pull in. Take the sign for them all.', 'trucks'], ['Load {a} red cans and {b} blue cans. Take the sign for them all.', 'cans'],
+    ['Load {a} feed sacks, then {b} more. Take the sign for them all.', 'feed'], ['Stack {a} bales, then {b} more. Take the sign for them all.', 'hay'], ['Drive {a} miles, then {b} more. Stop at that mile.', 'miles']
+  ], F_SUB = [
+    ['The truck has {a} crates. {b} come off. Haul what\'s left.', 'crates'], ['{a} trucks are in the yard. {b} drive out. Go to the new count.', 'trucks'],
+    ['{a} ducks are in the road. {b} waddle off. Go to the new count.', 'ducks', 'any'], ['The rack has {a} tires. We use {b}. Haul what\'s left.', 'tires'], ['{a} cones are up. You knock over {b}. Go to how many still stand.', 'cones'],
+    ['We have {a} sacks of feed. The farmer takes {b}. Haul what\'s left.', 'feed'], ['The tank has {a} gallons. We use {b}. Go to what\'s left.', 'fuel']
+  ], F_MISS = [
+    ['The truck has {a} crates. It holds {b}. Load what still fits.', 'crates'], ['You have {a} tires. You need {b}. Go get the rest.', 'tires'], ['You have {a} sacks of feed. The farm needs {b}. Go get the rest.', 'feed'],
+    ['{a} lug nuts are on. The truck needs {b}. Go get the rest.', 'bolts'], ['{a} cones are up. The track needs {b}. Go get the rest.', 'cones'], ['You drove {a} miles. You need to go {b}. Take the road for the rest.', 'miles', 'fork'],
+    ['The tank has {a} gallons. It holds {b}. Pump what still fits.', 'fuel']
+  ];
+  add('2.facts', '2.4(A)', 'addsub', 'recall basic facts to add and subtract within 20 with automaticity', function (tier, rng) {
+    var x, y, t, op = any(rng, '+', '-'), r, lo = tier === 1 ? 5 : tier === 2 ? 11 : 12, hi = [12, 18, 20][tier - 1], h, h2, big, a, b;
+    do { x = MT.int(2, 10, rng); y = MT.int(2, 10, rng); t = x + y; } while (t < lo || t > hi);
+    big = Math.max(x, y);
+    if (tier === 3) return build(put({data: {a: x, b: t, op: '+', miss: 1},
+      hint: 'Start at ' + x + '. Count up until you get to ' + t + '.', hint2: x < 10 ? 'From ' + x + ' to 10 is ' + (10 - x) + '. Then go from 10 to ' + t + '.' : t + ' is 1 ten and how many more?'}, MT.pick(F_MISS, rng), {a: x, b: t}),
+      signs(y, [y - 1, y + 1, y + 2, y - 2].concat(t), 1, 20, W, rng));   // t: took the full load
+    if (op === '+') { a = x; b = y; r = t; } else { a = t; b = x; r = y; }
+    if (op === '+') { h = 'Start at ' + big + '. Count up ' + (t - big) + ' more.'; h2 = t > 10 && big < 10 ? big + ' needs ' + (10 - big) + ' to make 10. Then add ' + (t - 10) + ' more.' : 'Hold ' + big + ' in your head. Count up ' + (t - big) + ' on your fingers.'; }
+    else { h = 'Start at ' + a + '. Count back ' + b + '.'; h2 = a > 10 && b > a - 10 ? 'Take away ' + (a - 10) + ' to get to 10. Then take away ' + (b - a + 10) + '.' : 'Turn it around: ' + b + ' and how many more makes ' + a + '?'; }
+    return build(put({data: {a: a, b: b, op: op, miss: 0}, hint: h, hint2: h2}, MT.pick(op === '+' ? F_ADD : F_SUB, rng), {a: a, b: b}),
+      signs(r, op === '+' ? [r - 1, r + 1, r + (rng() < 0.5 ? 2 : -2), Math.abs(a - b)] : [r - 1, r + 1, r + (rng() < 0.5 ? 2 : -2)].concat(a, a + b), 1, 30, W, rng));
+  });
+
+  // ---------- 2.two ----------
+  var T_ADD = [
+    ['One truck has {a} logs. The next has {b}. Take the sign for both.', 'logs'], ['Load {a} bales, then {b} more. Take the sign for them all.', 'hay'], ['Drive {a} miles, then {b} more. Stop at that mile.', 'miles'],
+    ['Pump {a} gallons, then {b} more. Which pump has it right?', 'fuel'], ['Load {a} bricks, then {b} more. Take the sign for them all.', 'bricks'], ['{a} oil cans came in, then {b} more. Take the sign for them all.', 'oil']
+  ], T_SUB = [
+    ['The barn has {a} bales. {b} go out. Haul what\'s left.', 'hay'], ['The lot has {a} tires. We sell {b}. Haul what\'s left.', 'tires'], ['The trip is {a} miles. You drove {b}. Take the sign for the miles left.', 'miles'],
+    ['The tank had {a} gallons. We used {b}. Go to what\'s left.', 'fuel'], ['The bin has {a} bolts. The shop uses {b}. Haul what\'s left.', 'bolts'], ['We need {a} logs. We have {b}. Go get the rest.', 'logs']
+  ], T_MANY = [
+    ['{k} loads of logs: {l}. Take the sign for them all.', 'logs'], ['{k} trips: {l} miles. Go to the whole drive.', 'miles'], ['{k} bins of bolts: {l}. Take the sign for them all.', 'bolts'],
+    ['{k} loads of bales: {l}. Take the sign for them all.', 'hay'], ['{k} fuel stops: {l} gallons. Go to the full count.', 'fuel'], ['{k} boxes of cans: {l}. Take the sign for them all.', 'cans'],
+    ['{k} piles of bricks: {l}. Take the sign for them all.', 'bricks']
+  ];
+  add('2.two', '2.4(B)', 'addsub', 'add up to four two-digit numbers and subtract two-digit numbers using mental strategies and algorithms', function (tier, rng) {
+    var a, b, r, op, l, k, i, ones, tens, sl, re;
+    if (tier === 3) {
+      k = any(rng, 3, 3, 4); l = []; do { for (i = 0, l = [], ones = 0; i < k; i++) { l.push(MT.int(11, k === 3 ? 48 : 35, rng)); ones += l[i] % 10; } } while (ones < 10);
+      r = sum(l); tens = r - ones;
+      sl = [r - 10, r + 10, r + 10, r + 20, r - l[k - 1], r - l[MT.int(0, k - 1, rng)], tens + ones % 10, r + any(rng, -1, 1)];
+      return build(put({data: {nums: l, op: '+'},
+        hint: 'Add all the ones first. They go past 9, so carry.', hint2: 'All the tens make ' + tens + '. All the ones make ' + ones + '.'}, MT.pick(T_MANY, rng), {k: k === 3 ? 'Three' : 'Four', l: listed(l)}), signs(r, sl, 10, 200, W, rng));
+    }
+    do {
+      op = i ? op : any(rng, '+', '-'); i = 1; a = MT.int(tier === 1 ? 12 : 21, 98, rng); b = MT.int(11, op === '+' ? 89 : 88, rng); r = calc(a, b, op);
+      re = op === '+' ? a % 10 + b % 10 > 9 : a % 10 < b % 10;
+    } while (r < 4 || re !== (tier === 2) || (tier === 1 && r > 99) || r > 170);
+    sl = tier === 2 ? op === '+' ? [r - 10, r + 10, r - 10, r + any(rng, -1, 1), Math.abs(a - b)] : [lazy(a, b, '-'), r + 10, r - 10, r + any(rng, -1, 1)] : [r + 10, r - 10, r + any(rng, -1, 1), calc(a, b, op === '+' ? '-' : '+')];
+    return build(put({data: {nums: [a, b], op: op},
+      hint: op === '+' ? tier === 2 ? 'Add the ones first. They go past 9, so carry a ten.' : 'Add the ones first. Then add the tens.' : tier === 2 ? 'Ones first. There aren\'t enough, so break up a ten.' : 'Take away the ones first. Then take away the tens.',
+      hint2: working(a, b, op)}, MT.pick(op === '+' ? T_ADD : T_SUB, rng), {a: a, b: b}), signs(r, sl, 10, 200, W, rng));
+  });
+
+  // ---------- 2.story ----------
+  var STORY = {
+    '+': [['The farm had {a} hens. Then {b} more came. Take the sign for them all.', 'hens', 'any'], ['Haul {a} bricks Monday and {b} Tuesday. Take the sign for them all.', 'bricks'], ['Load {a} sacks of corn and {b} of oats. Take the sign for them all.', 'feed'],
+      ['Drive {a} miles north, then {b} miles east. Go to the whole trip.', 'miles'], ['{a} fans came to the truck show, then {b} more. Go to the full count.', 'fans'], ['The bakery made {a} rolls, then {b} more. Take the whole batch.', 'bread']],
+    '-': [['The bakery had {a} rolls. It sold {b}. Haul what\'s left.', 'bread'], ['The load was {a} pounds. {b} came off. Go to the new weight.', 'rocks'], ['The beach is {a} miles away. You drove {b}. Go to the miles left.', 'miles'],
+      ['We need {a} bricks. We have {b}. Go get the rest.', 'bricks'], ['The farm had {a} pumpkins. It sold {b}. Haul what\'s left.', 'pumpkins'], ['The show has {a} seats. {b} are full. Go to how many are empty.', 'seats']],
+    '+-': [['We had {a} bales. {b} came in, then {c} went out. Haul what\'s left.', 'hay'], ['A load is {a} pounds. Add {b}, take off {c}. Go to the new weight.', 'rocks'],
+      ['We had {a} bolts. We got {b} more, then used {c}. Haul what\'s left.', 'bolts'], ['A tank has {a} gallons. Add {b}, then use {c}. Which pump is right?', 'fuel']],
+    '-+': [['We had {a} bolts. We used {b}, then got {c}. Go to the new count.', 'bolts'], ['A load is {a} pounds. Take off {b}, add {c}. Go to the new weight.', 'rocks'],
+      ['We had {a} eggs. We sold {b}, then got {c}. Go to the new count.', 'eggs'], ['We had {a} tires. We sold {b}, then got {c}. Go to the new count.', 'tires']],
+    '--': [['We need {a} bricks. We got {b}, then {c}. Go get the rest.', 'bricks'], ['The trip is {a} miles. We drove {b}, then {c}. Go to the miles left.', 'miles'],
+      ['We had {a} bales. {b} got hauled off, then {c}. Haul what\'s left.', 'hay'], ['We had {a} rolls. We sold {b}, then {c}. Haul what\'s left.', 'bread']],
+    '++': [['Haul {a} bricks, then {b}, then {c}. Take the sign for them all.', 'bricks'], ['Drive {a} miles, then {b}, then {c}. Go to the whole trip.', 'miles'],
+      ['Load {a} sacks of corn, {b} of oats, {c} of rice. Take the full load.', 'feed'], ['We need {a} eggs, then {b}, then {c}. Take the sign for them all.', 'eggs']]
+  };
+  add('2.story', '2.4(C)', 'addsub', 'solve one-step and multi-step word problems involving addition and subtraction within 1,000 using a variety of strategies', function (tier, rng) {
+    var ops, a, b, c, m, r, sl, o2, d, w;
+    if (tier < 3) {
+      ops = [any(rng, '+', '-')];
+      do { if (tier === 1) { a = MT.int(12, 99, rng); b = MT.int(6, 88, rng); } else { a = MT.int(110, 990, rng); b = MT.int(45, 880, rng); } r = calc(a, b, ops[0]); } while (r < (tier === 1 ? 5 : 25) || r > (tier === 1 ? 100 : 1000));
+      w = ops[0]; sl = [lazy(a, b, w), r + 10, r - 10, calc(a, b, w === '+' ? '-' : '+')]; if (tier === 2) sl.push(r + 100, r - 100);
+      return build(put({data: {a: a, b: b, ops: ops},
+        hint: (w === '+' ? 'Two parts go together, so add.' : 'You want what is left, so take away.') + ' Start with the ones.',
+        hint2: working(a, b, w)}, MT.pick(STORY[w], rng), {a: a, b: b}), signs(r, sl, 10, 1000, W, rng));
+    }
+    ops = MT.pick([['+', '-'], ['-', '+'], ['-', '-'], ['+', '+'], ['+', '-'], ['-', '+']], rng);
+    do { a = MT.int(8, 88, rng) * 10 + (rng() < 0.4 ? MT.int(1, 9, rng) : 0); b = MT.int(3, 45, rng) * 10 + (rng() < 0.3 ? 5 : 0); c = MT.int(2, 40, rng) * 10 + (rng() < 0.3 ? 5 : 0); m = calc(a, b, ops[0]); r = calc(m, c, ops[1]); }
+    while (m < 20 || m > 1000 || r < 15 || r > 1000 || b === c);
+    o2 = ops[1] === '+' ? '-' : '+'; d = calc(a, b, ops[0] === '+' ? '-' : '+');
+    sl = [m, calc(m, c, o2), calc(d, c, ops[1]), r + any(rng, 10, -10), r + any(rng, 100, -100), calc(a, c, ops[1])];   // stopped after one step, went the other way, skipped a part
+    return build(put({data: {a: a, b: b, c: c, ops: ops},
+      hint: 'Two steps. First ' + (ops[0] === '+' ? 'add ' + b + ' to ' + a : 'take ' + b + ' from ' + a) + '. Then use the ' + c + '.',
+      hint2: (ops[0] === '+' ? 'First add ' + b + '. That makes ' : 'First take away ' + b + '. That leaves ') + W(m) + '. Now ' + (ops[1] === '+' ? 'add ' : 'take away ') + c + '.'}, MT.pick(STORY[ops.join('')], rng), {a: a, b: b, c: c}), signs(r, sl, 10, 1000, W, rng));
+  });
+
+  // ---------- 2.coins ----------
+  var COINS = [
+    ['These coins were in the cup holder. Take the sign for this much money.', 'money'], ['These fell out of the truck seat. Go to the same money.', 'money'], ['Here is your change from the gas station. Go to the same money.', 'money'],
+    ['Haul in the tip jar. Take the sign for this much money.', 'money', 'bakery gas'], ['You found these coins in the mud. Go to the same money.', 'money']
+  ], COINS_BIG = [['You have these coins for the toll. Take the road for this much money.', 'money', 'fork'], ['The air pump took these coins. Which pump took this much money?', 'money', 'gas']];   // too much for a few cents
+  add('2.coins', '2.5(A)', 'money', 'determine the value of a collection of coins up to one dollar', function (tier, rng) {
+    var c, r, n, k, two, l = [], run = 0, i, V = [['q', 25], ['d', 10], ['n', 5], ['p', 1]], lo = [6, 35, 41][tier - 1];
+    do {
+      c = {p: 0, n: 0, d: 0, q: 0};
+      if (tier === 3) c = {p: MT.int(1, 4, rng), n: MT.int(1, 3, rng), d: MT.int(1, 4, rng), q: MT.int(1, 3, rng)};
+      else {
+        two = MT.pick(tier === 1 ? [['d', 'p'], ['n', 'p'], ['d', 'n']] : [['q', 'd'], ['q', 'n'], ['q', 'p'], ['d', 'n'], ['d', 'p']], rng);
+        for (k = 0; k < 2; k++) c[two[k]] = MT.int(1, {q: 3, d: tier === 1 ? 4 : 8, n: 5, p: 4}[two[k]], rng);
+      }
+      r = c.p + 5 * c.n + 10 * c.d + 25 * c.q; n = c.p + c.n + c.d + c.q;
+    } while (n < 3 || n > 11 || r < lo || r > (tier === 1 ? 50 : 100));
+    for (k = 0; k < 4; k++) for (i = 0; i < c[V[k][0]]; i++) { run += V[k][1]; l.push(run); }
+    k = []; if (c.n !== c.d) k.push(c.p + 10 * c.n + 5 * c.d + 25 * c.q);   // nickels and dimes mixed up
+    if (c.q) k.push(r - 5 * c.q, r - 15 * c.q); if (c.p) k.push(r + 4 * c.p, r - c.p); if (c.n) k.push(r - 5, r + 5); if (c.d) k.push(r + 10, r - 10);
+    for (i = 0, two = []; i < k.length; i++) if (k[i] > 2) two.push(k[i]);
+    return build(put({data: {coins: c}, show: {p: 'cash', bills: {1: 0, 5: 0, 10: 0, 20: 0}, coins: {p: c.p, n: c.n, d: c.d, q: c.q}},
+      hint: 'Start with the ' + (c.q ? 'quarters. Each one is 25\u00a2.' : c.d ? 'dimes. Each one is 10\u00a2.' : 'nickels. Each one is 5\u00a2.') + ' Then count on.',
+      hint2: 'Count on: ' + l.slice(0, Math.min(5, Math.max(2, l.length - 2))).join(', ') + '. Keep going.'}, MT.pick(r < 25 ? COINS : COINS.concat(COINS_BIG), rng)), signs(r, two, 1, 125, F.cents, rng));
+  });
+
+  // ---------- 2.name ----------
+  var NAME = [
+    ['You have {c}. Go to the same money.', 'money'], ['One bolt costs {c}. Find its price tag.', 'bolts'], ['You found {c} in the truck. Go to the same money.', 'money'],
+    ['The tip jar has {c} in it. Go to the same money.', 'money', 'bakery gas'], ['Your change is {c}. Go to the same money.', 'money'], ['One little screw costs {c}. Find its price tag.', 'bolts']
+  ], NAME_BIG = [   // too much for a few cents
+    ['The toll is {c}. Take the road with that toll.', 'money', 'fork'], ['The air pump takes {c}. Go to the pump with that price.', 'money', 'gas'], ['A truck sticker is {c}. Find its price tag.', 'money']
+  ];
+  add('2.name', '2.5(B)', 'money', 'use the cent symbol, dollar sign, and the decimal point to name the value of a collection of coins', function (tier, rng) {
+    var c, sl, x = rng();
+    if (tier === 1) c = MT.int(11, 99, rng); else if (tier === 2) c = MT.int(1, 9, rng);
+    else c = x < 0.25 ? 100 : x < 0.5 ? MT.int(1, 9, rng) : x < 0.75 ? MT.int(1, 9, rng) * 10 : MT.int(11, 99, rng);
+    if (c === 100) sl = [10, 1000, 10000, 1]; else if (c < 10) {   // point in the wrong place, or one coin miscounted (so the right sign isn't always the smallest)
+      x = rng(); sl = x < 0.35 || c === 1 ? [c * 10, c * 100] : x < 0.75 || c < 3 ? [any(rng, c * 10, c * 100), c - 1] : [c - 1, any(rng, 1, c - 2)];
+    } else if (c % 10 === 0) sl = [c / 10, c * 10, c * 100]; else sl = [c * 10, c * 100, c % 10 * 10 + Math.floor(c / 10), c % 10 * 10 + Math.floor(c / 10)];
+    x = Math.floor(c / 10); return build(put({data: {cents: c},
+      hint: c === 100 ? 'How many cents make one whole dollar?' : c < 10 ? 'Under 10 cents means no dimes. What goes in that spot?' : 'Under a dollar starts with $0. Keep the cents in order.',
+      sayHint: c > 9 && c < 100 ? 'Under a dollar starts with zero dollars. Keep the cents in order.' : 0,
+      hint2: c === 100 ? '100\u00a2 is 1 whole dollar with no cents left over.' : c < 10 ? 'Dimes go first, then pennies. With no dimes, put a 0.' : 'After the point: ' + x + (x === 1 ? ' dime' : ' dimes') + ' first, then ' + (c % 10) + (c % 10 === 1 ? ' penny.' : ' pennies.')},
+      MT.pick(c < 25 ? NAME : NAME.concat(NAME_BIG), rng), {c: F.cents(c)}),
+      signs(c, sl, 1, 10000, F.money, rng));
+  });
+
+  // ---------- 2.groups ----------
+  // The picture is one group only: what's on 1 rack. All of them together is the driver's to work out.
+  var GROUPS = [
+    ['Each truck holds {e} crates. Fill {g} trucks. Get enough crates.', 'crates', 0, 'crate'], ['Each rack holds {e} tires. Fill {g} racks. Get enough tires.', 'tires', 0, 'tire'],
+    ['Each trailer holds {e} barrels. Fill {g} trailers. Haul them all.', 'barrels', 0, 'barrel'], ['Each shelf holds {e} oil cans. Fill {g} shelves. Get enough cans.', 'oil', 0, 'barrel'],
+    ['Each box holds {e} apples. Fill {g} boxes. Get enough apples.', 'apples', 0, 'apple'], ['Each road crew needs {e} cones. We have {g} crews. Get enough cones.', 'cones', 0, 'cone'],
+    ['Each pond has {e} ducks. We have {g} ponds. Get lunch for every duck.', 'ducks', 0, 'duck']
+  ];
+  add('2.groups', '2.6(A)', 'muldiv', 'describe contextual multiplication situations in which equivalent sets of concrete objects are joined', function (tier, rng) {
+    var g, e, r, l = [], i, k = MT.pick(GROUPS, rng);
+    if (tier === 1) { g = MT.int(2, 5, rng); e = MT.int(2, 5, rng); } else if (tier === 2) { g = MT.int(3, 5, rng); e = any(rng, 3, 4, 5, 10); } else { g = MT.int(6, 10, rng); e = any(rng, 2, 3, 4, 5, 10); }
+    r = g * e; for (i = 1; i <= Math.min(3, g - 1); i++) l.push(i * e);
+    return build(put({data: {g: g, each: e}, show: {p: 'items', k: k[3], n: e, lay: 'row'},
+      hint: 'Count by ' + e + 's. Say one number for each group.', sayHint: 'Count by ' + (e === 10 ? 'tens' : ['twos', 'threes', 'fours', 'fives'][e - 2]) + '. Say one number for each group.',
+      hint2: 'Say ' + g + ' numbers: ' + l.join(', ') + (g > 4 ? ' and keep going.' : ' and one more.')}, k, {g: g, e: e}),
+      signs(r, [g + e, r - e, r + e, r + g, r - g], 1, 110, W, rng));
+  });
+
+  // ---------- 2.share ----------
+  // The picture is the whole pile, not yet shared out.
+  var SHARE = [
+    ['Split {t} crates evenly on {g} trucks. Take the load for one truck.', 'crates', 0, 'crate'], ['Put {t} tires evenly on {g} racks. Take enough for one rack.', 'tires', 0, 'tire'], ['{g} barns share {t} barrels evenly. Take the load for one barn.', 'barrels', 0, 'barrel'],
+    ['Put {t} oil cans evenly on {g} shelves. Take enough for one shelf.', 'oil', 0, 'barrel'], ['Pack {t} apples evenly in {g} boxes. Take enough for one box.', 'apples', 0, 'apple'], ['{g} road crews share {t} cones evenly. Take enough for one crew.', 'cones', 0, 'cone']
+  ];
+  add('2.share', '2.6(B)', 'muldiv', 'describe contextual division situations in which a set of concrete objects is separated into equivalent sets', function (tier, rng) {
+    var g, e, t, k = MT.pick(SHARE, rng), lo = [4, 13, 26][tier - 1], hi = [12, 25, 50][tier - 1];
+    do { g = tier === 3 ? any(rng, 3, 4, 5, 6, 10) : MT.int(2, 5, rng); e = MT.int(2, 10, rng); t = g * e; } while (t < lo || t > hi);
+    return build(put({data: {total: t, g: g}, show: {p: 'items', k: k[3], n: t, lay: 'scatter', seed: t * 11 + g},
+      hint: 'Give one to each. Go around until all ' + t + ' are gone.',
+      hint2: 'Once around uses ' + g + (e > 2 ? '. Twice uses ' + 2 * g : '') + '. How many times uses ' + t + '?'}, k, {t: t, g: g}),
+      signs(e, [e - 1, e + 1, e + 2, g, t - g], 1, 50, W, rng));   // t - g: went around once and stopped
+  });
+
+  // ---------- 2.part ----------
+  var PART = {2: 'one half', 4: 'one fourth', 8: 'one eighth'}, CUT = [
+    ['rectangle', 'The truck bed is split in {n} equal parts. Fill one. Find its sign.', 'rocks', 'any'], ['circle', 'The pizza is cut in {n} equal parts. Haul one to me. Take its sign.', 'pizza'],
+    ['rectangle', 'This mud is split in {n} equal parts. We need one. Take its sign.', 'mud'], ['circle', 'This pie is cut in {n} equal parts. Haul one away. Take its sign.', 'pie', 'bakery warehouse'],
+    ['rectangle', 'This board is cut in {n} equal parts. We need one. Take its sign.', 'boards'], ['circle', 'This cookie is cut in {n} equal parts. Haul one away. Take its sign.', 'cookies', 'bakery warehouse']
+  ], CUT3 = [
+    ['square', 'This parking lot is split in equal parts. Park in one. Find its sign.', 'trucks'], ['square', 'This pan of brownies is cut in equal parts. Grab one. Take its sign.', 'cookies', 'bakery warehouse'],
+    ['square', 'This field is split in equal parts. Plow one. Find its sign.', 'feed', 'any'], ['bar', 'This long board is cut in equal parts. We need one. Take its sign.', 'boards'],
+    ['bar', 'This steel pipe is cut in equal parts. We need one. Take its sign.', 'pipes'], ['bar', 'This road is split in equal parts. Pave one. Find its sign.', 'miles'], ['square', 'This tarp is cut in equal parts. We need one. Take its sign.', 'tarps']
+  ];
+  add('2.part', '2.3(A)', 'frac', 'partition objects into equal parts and name the parts, including halves, fourths, and eighths, using words', function (tier, rng) {
+    var n = tier === 1 ? any(rng, 2, 4) : any(rng, 2, 4, 8), k = MT.pick(tier === 3 ? CUT3 : CUT, rng), v = MT.shuffle([2, 4, 8], rng), c = [], i;
+    for (i = 0; i < 3; i++) c.push({label: PART[v[i]]});
+    return build(put({data: {parts: n}, show: k[0] === 'bar' ? {p: 'fbar', n: 1, d: n} : {p: 'cut', s: k[0], n: n, on: 1, even: true},
+      hint: 'Count all the equal parts. That count gives one part its name.', hint2: '2 parts are halves. 4 are fourths. 8 are eighths. Count yours.'}, k.slice(1), {n: n}),
+      {choices: c, answer: v.indexOf(n)});
+  });
+
+  // ---------- 2.morepart ----------
+  // The picture is the thing before it's cut.
+  var CUTS = [['board', 'boards'], ['pipe', 'pipes'], ['log', 'logs'], ['rope', 'rope'], ['hose', 'hoses'], ['pizza', 'pizza'], ['pie', 'pie', 'bakery warehouse'], ['cake', 'cake', 'bakery warehouse']], PIECE = ['Get me the {w} piece.', 'We need the {w} piece.', 'Haul the {w} piece.'];
+  add('2.morepart', '2.3(B)', 'frac', 'the more fractional parts used to make a whole, the smaller the part', function (tier, rng) {
+    var v = MT.shuffle(tier === 1 ? MT.pick([[2, 8], [2, 4], [4, 8]], rng) : (tier === 2 ? MT.shuffle([2, 3, 4, 6, 8], rng) : MT.shuffle([2, 3, 4, 5, 6, 8], rng)).slice(0, 3), rng), want = any(rng, 'biggest', 'smallest'),
+      best = Math[want === 'biggest' ? 'min' : 'max'].apply(null, v), c = [], i, k = MT.pick(CUTS, rng), l;
+    for (i = 0; i < v.length; i++) c.push({label: v[i] + ' parts'});
+    l = v.length === 2 ? v.join(' or ') : v[0] + ', ' + v[1] + ' or ' + v[2];
+    return build(put({data: {parts: v, want: want}, show: k[0] === 'pizza' || k[0] === 'pie' || k[0] === 'cake' ? {p: 'cut', s: 'circle', n: 1, on: 0, even: true} : {p: 'fbar', n: 0, d: 1},
+      hint: 'More friends share one pie. Does your slice grow or shrink?', hint2: 'More parts, smaller pieces. Fewer parts, bigger pieces.'},
+      ['Cut the ' + k[0] + ' in ' + l + ' equal parts. ' + MT.pick(PIECE, rng), k[1], k[2]], {w: want}), {choices: c, answer: v.indexOf(best)});
+  });
 })(typeof window !== 'undefined' ? window : global);
+
 </script>
 <script>
 /* Grade 3 makers (MATH.md, band 3). Whole numbers only; money in cents.
@@ -4543,17 +4604,21 @@ hint: 'Think of sharing one pie. If more friends come, does your slice grow or s
   function carries(a, b, op) { var u; for (u = 1; u <= 100; u *= 10) if (op === '+' ? dig(a, u) + dig(b, u) > 9 : dig(a, u) < dig(b, u)) return true; return false; }
   // The right sign plus likely slips; `spare` only if those run out. `ban` = values that may not show. Nothing over 12 times the right one.
   // A one-digit right sign gets one longer sign at most, or it would stand out.
-  // How many slips sit below the right one is drawn first, so its size is no clue.
-  function signs(q, right, slips, spare, n, fmt, rng, ban) {
-    var v = [right], i, all, strict = true, low = MT.int(0, n - 1, rng), high = n - 1 - low;
+  // How many slips sit below the right one is drawn first, so its size is no clue. `first` = the one slip that is always up.
+  function signs(q, right, slips, spare, n, fmt, rng, ban, first) {
+    var v = [right], i, all, strict = true, step = Math.abs(spare[0] - right), low = MT.int(0, n - 1, rng), high;
+    if (first) { low = n === 3 && rng() < 0.4 ? 2 : MT.int(1, n - 1, rng); if (first > right) low = n - 1 - low; }   // both on its side about 2 times in 3
+    high = n - 1 - low; if (first) side(first);
     function side(x) { var m = v.length; if (x < right ? !low : !high) return; take(x); if (v.length > m) { if (x < right) low--; else high--; } }
     function long1() { var j, k = 0; for (j = 0; j < v.length; j++) if (v[j] > 9) k++; return k; }
     function take(x) { if (strict && right < 10 && x > 9 && long1()) return; if (v.length < n && x > 0 && x <= 12 * right && v.indexOf(x) < 0 && (!ban || ban.indexOf(x) < 0)) v.push(x); }
     slips = MT.shuffle(slips, rng);
     for (i = 0; i < slips.length; i++) side(slips[i]);
-    for (i = 0; i < slips.length; i++) take(slips[i]);
+    for (i = 0; i < spare.length; i++) side(spare[i]);
+    for (i = 1; i < 4; i++) { side(right + i * step); side(right - i * step); }              // steps the size of the first spare
+    for (i = 0; i < slips.length; i++) take(slips[i]);                                       // no room on that side: take what fits
     for (i = 0; i < spare.length; i++) take(spare[i]);
-    for (i = 1, strict = false; v.length < n; i++) take(right + i * spare[0] - i * right);   // steps the size of the first spare
+    for (i = 1, strict = false; v.length < n; i++) take(right + i * step);
     all = MT.shuffle(v, rng); q.choices = [];
     for (i = 0; i < n; i++) q.choices.push({label: fmt(all[i])});
     q.answer = all.indexOf(right);
@@ -4574,13 +4639,12 @@ hint: 'Think of sharing one pie. If more friends come, does your slice grow or s
     else { lo = to === 1000 ? 1501 : 15001; hi = c[1]; }
     do { n = MT.int(lo, hi, rng); } while (n % to === 0);
     down = n - n % to; r = near(n, to);
-    slips = [r === down ? down + to : down, r === down ? down + to : down, near(n, to * 10)];
-    // the wrong place, the wrong place on top of the wrong way, one step too far
+    slips = [near(n, to * 10)];   // went the other way (always up, last line); the wrong place, the wrong place on top of the wrong way, one step too far
     if (to > 10) slips.push(near(n, to / 10), near(n, to / 10) + to, r === down ? r - to : r + to);
     return signs(put({data: {n: n, to: to},
       hint: 'Look at the ' + PLACE[to / 10] + ' digit. 5 or more goes up. Less than 5 stays down.',
-      hint2: W(n) + ' is between ' + W(down) + ' and ' + W(down + to) + '. Which one is closer? Halfway goes up.'}, [c[0][0] + ' ' + MT.pick(CALL, rng), c[0][1], c[0][2]], {n: W(n), to: W(to)}),
-      r, slips, [r + to, r - to, r + 2 * to], size(tier), W, rng, [n]);
+      hint2: W(n) + ' is between ' + W(down) + ' and ' + W(down + to) + '. Halfway is ' + W(down + to / 2) + '. Under that, go down. If not, go up.'}, [c[0][0] + ' ' + MT.pick(CALL, rng), c[0][1], c[0][2]], {n: W(n), to: W(to)}),
+      r, slips, [r + to, r - to, r + 2 * to], size(tier), W, rng, [n], r === down ? down + to : down);
   });
 
   var COMPARE = [   // {m} most, {h} heaviest, {l} longest, or the other end
@@ -4676,7 +4740,7 @@ hint: 'Think of sharing one pie. If more friends come, does your slice grow or s
     } while (r < 2 * to || r > 1000 || exact < to || exact > 1000 || a % to === 0 || b % to === 0 || ra === rb);
     down = go(a - a % to, b - b % to, op);
     return signs(put({data: {a: a, b: b, op: op, to: to},
-      hint: 'Look at the ' + PLACE[to / 10] + ' digit in each number. 5 or more goes up.',
+      hint: 'Look at each ' + PLACE[to / 10] + ' digit. 5 or more goes up. Under 5 goes down.',
       hint2: a + ' rounds to ' + W(ra) + '. ' + b + ' rounds to ' + W(rb) + '. Now ' + word(op) + '.'}, [s[0] + ' Round each to the nearest ' + to + ' first. ' + s[1], s[2]], {a: a, b: b}),
       r, [down, r + to, r - to, go(ra, rb, flip(op))].concat(r + 2 * to, tier === 3 ? r - 2 * to : []).filter(ok), [r + 2 * to, r - 2 * to, r + 3 * to], size(tier), W, rng, [exact, near(exact, to)]);
   });
@@ -4814,11 +4878,15 @@ hint: 'Think of sharing one pie. If more friends come, does your slice grow or s
   });
   function fig(n, d) { return F.frac(n, d); }
 
-  var PAIR = [['The red truck carries {a} of a ton. The blue truck carries {b} of a ton.', 'rocks'], ['Two tanks are the same size. The first is {a} full. The second is {b} full.', 'fuel'], ['You pour {a} of a gallon of oil, then {b} of a gallon.', 'oil'], ['The dirt road is {a} of a mile. The paved road is {b} of a mile.', 'miles'],
-    ['The first pipe is {a} of a yard long. The second is {b} of a yard.', 'pipes'], ['The first stop takes {a} of an hour. The next takes {b} of an hour.', 'miles'], ['Two trucks are the same size. The first is {a} full. The second is {b} full.', 'rocks']], TRUE = [' Take the sign that has it right.', ' Which sign has it right?', ' Drive in under the true sign.'];
+  var PAIR = [['Which truck has the big load? Red has {a} of a ton. Blue has {b} of a ton.', 'rocks'], ['Which tank do we fill first? They are the same size, {a} full and {b} full.', 'fuel'], ['Two oil cans: {a} of a gallon and {b} of a gallon. Which goes farther?', 'oil'], ['Which way is shorter? Dirt is {a} of a mile. Paved is {b} of a mile.', 'miles'],
+    ['Which pipe reaches the pump? One is {a} of a yard, one is {b} of a yard.', 'pipes'], ['Which stop is quicker? One takes {a} of an hour, one takes {b} of an hour.', 'miles'], ['Who has room for more gravel? The trucks match, {a} full and {b} full.', 'rocks']],
+    TAG = [' Take the tag that got it right.', ' Go to the tag that got it right.', ' Drive to the tag that fits.'], TWIN = [[1, 2, 2], [1, 2, 3], [1, 2, 4], [1, 3, 2], [2, 3, 2], [1, 4, 2], [3, 4, 2]];   // TWIN: 1/2, times 2 on top and bottom
   add('3.fcomp', '3.3(H)', 'frac', 'compare two fractions having the same numerator or denominator', function (tier, rng) {
-    var bottom = tier === 1 || (tier === 3 && rng() < 0.5), n, d, a, b, i, j, x, s = MT.pick(PAIR, rng), la, lb, ops, more, hint, hint2;
-    if (bottom) {
+    var tie = rng() < 0.2, bottom = !tie && (tier === 1 || (tier === 3 && rng() < 0.5)), n, d, a, b, i, j, x, s = MT.pick(PAIR, rng), la, lb, ops, more, hint, hint2;
+    if (tie) {
+      x = MT.pick(TWIN, rng); a = [x[0], x[1]]; b = [x[0] * x[2], x[1] * x[2]];
+      hint = 'The bottoms don\'t match. Cut the big parts smaller until they do.'; hint2 = 'Cut each ' + PART[x[1]][0] + ' into ' + x[2] + '. Now both are in ' + PART[b[1]][1] + '. Count the parts in each.';
+    } else if (bottom) {
       d = MT.pick(tier === 1 ? [3, 4, 6, 8] : [4, 6, 8, 8], rng); n = MT.int(1, d - 2, rng); x = tier === 3 ? n + 1 : MT.int(n + 1, d - 1, rng); a = [n, d]; b = [x, d];
       hint = 'The bottoms match, so the parts are the same size. Which one has more parts?'; hint2 = 'Both are cut in ' + PART[d][1] + '. The first has {x} parts. The second has {y}.';
     } else {
@@ -4828,9 +4896,9 @@ hint: 'Think of sharing one pie. If more friends come, does your slice grow or s
     }
     if (rng() < 0.5) { x = a; a = b; b = x; }
     if (bottom) hint2 = fill(hint2, {x: a[0] + '', y: b[0]}).replace('has 1 parts', 'has 1 part');
-    la = fig(a[0], a[1]); lb = fig(b[0], b[1]); more = a[0] * b[1] > b[0] * a[1] ? '>' : '<';
+    la = fig(a[0], a[1]); lb = fig(b[0], b[1]); more = tie ? '=' : a[0] * b[1] > b[0] * a[1] ? '>' : '<';
     ops = MT.shuffle(['>', '<', '='], rng);
-    x = s[0] + MT.pick(TRUE, rng);
+    x = s[0] + MT.pick(TAG, rng);
     return finish(put({data: {a: a, b: b}, say: fill(x, {a: fw(a[0], a[1]), b: fw(b[0], b[1])}), hint: hint, hint2: hint2,
       choices: ops.map(function (o) { return {label: la + ' ' + o + ' ' + lb}; }), answer: ops.indexOf(more)}, [x, s[1], s[2]], {a: la, b: lb}));
   });
@@ -4947,9 +5015,9 @@ down = Math.floor(n / to) * to; r = n - down >= to / 2 ? down + to : down; t = t
 slips = [r === down ? down + to : down, r === down ? down - to : r + to,      // went the other way; one too far
 Math.floor((n + t / 2) / t) * t, Math.floor((n + to * 5) / (to * 10)) * to * 10];   // one place too far right, or left
 return build({data: {n: n, to: to}, ask: fill(c[2], {n: F.whole(n)}) + ' ' + fill(MT.pick(RTAIL, rng), {to: F.whole(to)}),
-hint: 'Find the ' + ['', 'ten ', 'hundred '][tier - 1] + 'thousands digit. Is the next one 5 or more? Then it goes up.',
+hint: 'Find the ' + ['', 'ten ', 'hundred '][tier - 1] + 'thousands digit. If the next one is 5 or more, go up. If not, stay.',
 hint2: 'The halfway mark is ' + F.whole(down + to / 2) + '. Under it goes down. On it or over it goes up.'},
-signs(r, slips, tier === 3 ? 4 : 3, F.whole, function (x, k, s) { return x + s * k * to; }, rng, diff, function (x) { return x > 0; }), c[3]);
+signs(r, slips, 4, F.whole, function (x, k, s) { return x + s * k * to; }, rng, diff, function (x) { return x > 0; }), c[3]);
 });
 var DCOMP = [
 [2, 9, 'Three dump trucks haul {l} tons. Take the door with the {w} load.', 'heaviest', 'lightest', 'tons', 'warehouse fork rocks'], [1, 9, 'Three roads to the farm: {l} miles. Take the {w} one.', 'longest', 'shortest', 'miles', 'fork miles'],
@@ -5042,7 +5110,7 @@ hint: op === '+' ? (p ? 'Whole ' + c[4] + ' first: ' + Math.floor(a / u) + ' and
 : p ? 'Take off the whole ' + c[4] + ' first. Then take off the bits after the point.' : 'Stack them, ones over ones. Top digit too small? Borrow from next door.',
 hint2: !w ? fmt(b) + ' is ' + part(b, u) + '. Count ' + (op === '+' ? 'up' : 'down') + ' that many from ' + fmt(a) + '.'
 : op === '+' ? 'Split the second one: ' + fmt(a) + ' + ' + sp(b - w) + ' = ' + sp(a + b - w) + '. Then add ' + fmt(w) + '.' : 'Take away in two steps: ' + fmt(a) + ' - ' + sp(b - w) + ' = ' + sp(a - b + w) + '. Then take away ' + fmt(w) + '.'},
-numSigns(r, slips, tier === 3 ? 4 : 3, fmt, rng), c[3]);
+numSigns(r, slips, 4, fmt, rng), c[3]);
 });
 function u0(b, p) { var w = [1000, 10, 100][p]; while (w > b) w /= 10; return w; }
 var TENS = [
@@ -5059,7 +5127,7 @@ do { c = MT.pick(TENS, rng); lo = Math.max(c[1], tier === 3 ? 101 : 11); hi = Ma
 n = MT.int(lo, hi, rng); r = n * by; t = Math.floor(n / 10) * 10 * by;
 return build({data: {n: n, by: by}, ask: fill(c[0], {n: n, by: by}), hint: 'Make it ' + by + ' times as big: every digit slides ' + (by === 10 ? '1 place' : '2 places') + ' left.',
 hint2: n % 10 ? 'Break it up: ' + F.whole(t / by) + ' x ' + by + ' = ' + F.whole(t) + ', and ' + n % 10 + ' x ' + by + ' = ' + n % 10 * by + '. Put them together.' : 'Start smaller: ' + n / 10 + ' x ' + by + ' = ' + F.whole(n / 10 * by) + '. Now make that 10 times as big.'},
-signs(r, [r / 10, r * 10, n + by, r + by, r - by, t], tier === 3 ? 4 : 3, F.whole, function (x, k, s) { return x + s * k * by; }, rng, diff, function (x) { return x > n; }), c[3]);
+signs(r, [r / 10, r * 10, n + by, r + by, r - by, t], 4, F.whole, function (x, k, s) { return x + s * k * by; }, rng, diff, function (x) { return x > n; }), c[3]);
 });
 var TIMES = [
 [[12, 96, 3, 9, '{b} boxes hold {a} bolts each. Take the door with all the bolts.', 'warehouse bolts'], [12, 60, 3, 9, 'You drive {a} miles a day for {b} days. Which road sign has all your miles?', 'fork miles'], [15, 60, 3, 9, '{b} bags of feed weigh {a} pounds each. Take the door with the whole load.', 'warehouse feed'],
@@ -5080,7 +5148,7 @@ big = a >= 1000 ? 1000 : a >= 100 ? 100 : 10; big = Math.floor(a / big) * big;
 return build({data: {a: a, b: b}, ask: fill(c[4], {a: F.whole(a), b: b}),
 hint: 'Haul it in two parts: first ' + (tier === 3 ? a + ' x ' + t * 10 + ', then ' + a + ' x ' + o : F.whole(big) + ' x ' + b + ', then ' + F.whole(a - big) + ' x ' + b) + '. Then add them up.',
 hint2: tier === 3 ? a + ' x ' + t * 10 + ' = ' + F.whole(a * t * 10) + ', and ' + a + ' x ' + o + ' = ' + F.whole(a * o) + '. Add those two.' : F.whole(big) + ' x ' + b + ' = ' + F.whole(big * b) + ', and ' + F.whole(a - big) + ' x ' + b + ' = ' + F.whole((a - big) * b) + '. Add those two.'},
-numSigns(r, slips, tier === 3 ? 4 : 3, F.whole, rng), c[5]);
+numSigns(r, slips, 4, F.whole, rng), c[5]);
 });
 var DIV = [
 [1, 1, 'Share {a} crates evenly among {b} trucks. Take the door with the load for each truck.', 'warehouse crates'], [1, 3, 'Pack {a} bolts evenly into {b} boxes. Take the door with the bolts for each box.', 'warehouse bolts'],
@@ -5105,7 +5173,7 @@ big = 1; while (big * 10 <= q) big *= 10; big = Math.floor(q / big) * big;
 return build({data: {a: a, b: b}, ask: fill(c[2], {a: F.whole(a), b: b}),
 hint: q < 10 ? 'Count up by ' + b + 's until you get to ' + a + '.' : 'Start at the left. How many ' + b + 's fit in the first digit, or the first two?',
 hint2: big === q || a - b * big === q ? 'Turn it around: ' + b + ' times what makes ' + F.whole(a) + '?' : b + ' x ' + F.whole(big) + ' = ' + F.whole(b * big) + '. That leaves ' + F.whole(a - b * big) + ' to split by ' + b + '.'},
-q < 20 ? smallSigns(q, slips.concat([a - b, q + 2, q - 2]), 3, rng) : numSigns(q, slips, tier === 3 ? 4 : 3, F.whole, rng), c[3]);
+q < 20 ? smallSigns(q, slips.concat([a - b, q + 2, q - 2]), 4, rng) : numSigns(q, slips, 4, F.whole, rng), c[3]);
 });
 var LEFT = [
 ['{t} crates go on trucks, {p} to a truck. Fill every truck you can. Take the door with the crates left over.', 'warehouse crates'], ['You have {t} tires. Each rack holds {p}. Fill every rack you can. Which sign has the tires left over?', 'warehouse gas tires'],
@@ -5130,7 +5198,7 @@ slips = want === 'left' ? [q, per - left, q + 1] : [q, left, q + 2];       // ho
 return build({data: {total: total, per: per, want: want}, ask: fill(c[0], {t: total, p: per}),
 hint: want === 'left' ? 'Find the biggest count by ' + per + 's that still fits in ' + total + '.' : 'Find how many full trips there are. Then see if anything is still sitting there.',
 hint2: q + ' x ' + per + ' = ' + q * per + (want === 'left' ? '. Now see how far that is from ' + total + '.' : '. That is not all ' + total + '. The rest need a ride too.')},
-smallSigns(r, slips, tier === 3 ? 4 : 3, rng), c[1]);
+smallSigns(r, slips, 4, rng), c[1]);
 });
 var STRAP = ['a tow strap', 1200, 2800], GLOVES = ['a pair of gloves', 450, 1500], LIGHT = ['a headlight', 850, 2400], BOLTS = ['a bag of bolts', 225, 900], FLAP = ['a mud flap', 700, 1900], TORCH = ['a flashlight', 550, 1800], GLASS = ['a mirror', 950, 2700];
 var SHOPS = [
@@ -5159,7 +5227,7 @@ hint: tier === 1 ? 'Dollars first, then cents. Every 100 cents makes 1 more doll
 hint2: tier === 1 ? 'Dollars: ' + F.bucks(Math.floor(a / 100)) + ' + ' + F.bucks(Math.floor(b / 100)) + '. Cents: ' + F.cents(a % 100) + ' + ' + F.cents(b % 100) + '. Put them together.'
 : tier === 2 ? (a > 100 ? 'Take off the dollars first: ' + F.money(have) + ' - ' + F.bucks(Math.floor(a / 100)) + ' = ' + F.money(have - a + a % 100) + '. Then take off ' + F.cents(a % 100) + '.' : '')
 : 'The two cost ' + F.money(sum) + ' together. Now do ' + F.money(have) + ' - ' + F.money(sum) + '.'},
-numSigns(r, slips, tier === 3 ? 4 : 3, F.money, rng, 5), shop[0]);
+numSigns(r, slips, 4, F.money, rng, 5), shop[0]);
 });
 var PROF = [
 ['Your truck wash took in {t} today. Soap and water cost {s}. Pull up to your profit.', 0, 'gas money'], ['You sold firewood for {t}. The wood cost you {s}. Take the door with your profit.', 0, 'warehouse fork boards'], ['The snack truck took in {t}. The food cost {s}. Take the door with the profit.', 0, 'bakery bread'],
@@ -5183,7 +5251,7 @@ if (tier === 3) slips = [took - a, took - b, sum, r + 10, r - 10, lazy(took, sum
 return build({data: {took: took, spent: tier === 3 ? [a, b] : a}, ask: tier === 3 ? fill(c[0], {t: F.bucks(took), a: F.bucks(a), b: F.bucks(b)}) : fill(c[0], {t: F.bucks(took), s: F.bucks(a)}),
 hint: tier === 3 ? 'Profit is what you keep. Add up the two costs first.' : 'Profit is what you keep after you pay your costs.',
 hint2: tier === 3 ? 'Add the costs: ' + F.bucks(a) + ' + ' + F.bucks(b) + ' = ' + F.bucks(sum) + '. Take that away from ' + F.bucks(took) + '.' : 'Start with ' + F.bucks(took) + ' and take away ' + F.bucks(a) + '.'},
-numSigns(r, slips, tier === 3 ? 4 : 3, F.bucks, rng), c[tier === 3 ? 1 : 2]);
+numSigns(r, slips, 4, F.bucks, rng), c[tier === 3 ? 1 : 2]);
 });
 var FADD = [
 ['Drive {a} of a mile to the farm, then {b} of a mile to the barn. Which road sign has the whole trip?', 'fork miles'], ['You pour in {a} of a gallon of oil, then {b} of a gallon more. Pull up to the full amount.', 'gas oil'], ['The loader drops {a} of a ton of gravel, then {b} of a ton more. Take the door with the whole load.', 'warehouse fork rocks'],
@@ -5211,10 +5279,11 @@ hint2: op === '+' ? 'Put ' + part(a, d) + ' with ' + part(b, d) + (tier === 3 ? 
 fracSigns([r, d], slips, tier === 3 ? 4 : 3, rng, function (x) { return x[0] > 0 && x[0] < 2.5 * x[1] && (tier === 3 || x[0] <= x[1]); }), c[1]);
 });
 var FCOMP = [
-['Two tanks are the same size. One is {a} full. The other is {b} full. Which sign has it right?', 'gas fuel'], ['The red truck went {a} of a mile. The blue truck went {b} of a mile. Which road sign has it right?', 'fork miles'], ['One bolt is {a} of an inch long. The next is {b} of an inch. Take the door that has it right.', 'warehouse bolts'],
-['Two trucks are alike. One bed is {a} full of gravel and one is {b} full. Take the door that has it right.', 'warehouse fork rocks'], ['One can has {a} of a gallon of oil. The other has {b} of a gallon. Pull up to the sign that has it right.', 'gas oil'], ['One pile of sand is {a} of a ton. The other is {b} of a ton. Take the door that has it right.', 'warehouse sand'],
-['The mud is {a} of a foot deep by the barn and {b} of a foot by the gate. Which road sign has it right?', 'fork mud'], ['The farm is {a} of a mile away. The gas stop is {b} of a mile away. Which road sign has it right?', 'fork miles'], ['One loaf weighs {a} of a pound. The other weighs {b} of a pound. Take the door that has it right.', 'bakery bread'],
-['One flour bin is {a} full. The other is {b} full, and they are the same size. Which door has it right?', 'bakery bread']
+['Which tank gets filled first? They are the same size, {a} full and {b} full. Pull up to the tag that fits.', 'gas fuel'], ['Which truck went farther? Red went {a} of a mile. Blue went {b}. Take the road sign that got it right.', 'fork miles'],
+['Which bolt fits a deeper hole? One is {a} of an inch, one is {b}. Take the door with the right tag.', 'warehouse bolts'], ['Which truck has more room? The beds match, {a} full and {b} full. Take the door with the right tag.', 'warehouse fork rocks'],
+['Which oil can do we open first? One has {a} of a gallon, one has {b}. Pull up to the tag that got it right.', 'gas oil'], ['Which sand pile needs the big truck? One is {a} of a ton, one is {b}. Take the door with the right tag.', 'warehouse sand'],
+['Where is the mud deeper? {a} of a foot at the barn, {b} at the gate. Take the road sign that got it right.', 'fork mud'], ['Which stop is closer? The farm is {a} of a mile away, the gas {b}. Take the road sign that got it right.', 'fork miles'],
+['Which loaf goes on the bottom? One is {a} of a pound, one is {b}. Take the door with the right tag.', 'bakery bread'], ['Which flour bin gets filled first? They match, {a} full and {b} full. Take the door with the right tag.', 'bakery bread']
 ];
 add('4.fcomp', '4.3(D)', 'frac', 'compare two fractions with different numerators and different denominators', function (tier, rng) {
 var D = [2, 3, 4, 5, 6, 8, 9, 10, 12], a, b, l, t, x, want = MT.pick(['>', '<', '>', '<', '='], rng), d, tries = 0, ok, c = MT.pick(FCOMP, rng);
@@ -5275,7 +5344,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
   // a number lo..hi in thousandths, p places, whose last shown digit isn't 0
   function num(lo, hi, p, rng) { var u = P10[p], n; do { n = MT.int(Math.ceil(lo * 1000 / u), Math.floor(hi * 1000 / u), rng); } while (p && n % 10 === 0); return n * u; }
   function trim(h) { return h % 100 === 0 ? F.whole(h / 100) : h % 10 === 0 ? F.dec(h / 10, 1) : F.dec(h, 2); }   // hundredths, no 0s on the end
-  function size(tier) { return tier > 3 ? 4 : 3; }
+  function size(tier) { return tier > 3 ? 4 : 3; }   // fractions; whole numbers, decimals and money always get 4 signs, so a lucky pick is 1 in 4
   function sum(l) { var s = 0, i; for (i = 0; i < l.length; i++) s += l[i]; return s; }
 
   // ---- where it's told ---- w warehouse, b bakery, f farm, g gas, r fork, v gravel yard
@@ -5333,23 +5402,21 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
   // s has ps places; the other has pl places and sits within `far` thousandths of it. dir -1 under, 1 over, 0 either
   function closeTo(s, pl, far, dir, rng) { var u = P10[pl], x, d; do { d = MT.int(1, Math.floor(far / u), rng) * u; x = s + (dir || (rng() < 0.5 ? -1 : 1)) * d; } while (x <= 0 || Math.floor(x / u) % 10 === 0); return x; }
   function pair(tier, lo, hi, rng, heavy) {
-    var ps, pl, s, l;
-    if (tier === 4) { if (heavy) { ps = MT.int(1, 2, rng); s = num(lo, Math.min(hi, 9), ps, rng); return [s, ps, closeTo(s, 3, 19, 0, rng), 3]; }
+    var ps, pl, s, l, tie = !heavy && rng() < (tier === 3 ? 0.4 : 0.2), zero = !heavy && !tie && rng() < (tier === 3 ? 0.4 : 0.2);   // 3.5 and 3.50; 3.5 and 3.60, so a 0 on the end isn't a giveaway
+    if (tier === 4 && !tie && !zero) { if (heavy) { ps = MT.int(1, 2, rng); s = num(lo, Math.min(hi, 9), ps, rng); return [s, ps, closeTo(s, 3, 19, 0, rng), 3]; }
       s = num(lo, Math.min(hi, 9), 3, rng); return [s, 3, closeTo(s, 3, 19, 0, rng), 3]; }
-    if (tier === 3) { ps = MT.int(1, 2, rng); pl = ps === 2 ? 3 : MT.int(2, 3, rng); } else { ps = tier; pl = tier + 1; }
-    s = num(lo, hi, ps, rng);
-    if (tier === 3 && !heavy) {
-      if (rng() < 0.4) return [s, ps, s, pl];                                        // 3.5 and 3.50
-      if (rng() < 0.4) { do { l = s + (rng() < 0.5 ? -1 : 1) * MT.int(1, 3, rng) * P10[ps]; } while (l <= 0); return [s, ps, l, pl]; }   // 3.5 and 3.60: a 0 on the end isn't a giveaway
-    }
+    if (tier === 3) { ps = MT.int(1, 2, rng); pl = ps === 2 ? 3 : MT.int(2, 3, rng); } else { ps = Math.min(tier, 2); pl = ps + 1; }
+    s = num(lo, tier === 4 ? Math.min(hi, 9) : hi, ps, rng);
+    if (tie) return [s, ps, s, pl];
+    if (zero) { do { l = s + (rng() < 0.5 ? -1 : 1) * MT.int(1, 3, rng) * P10[ps]; } while (l <= 0); return [s, ps, l, pl]; }
     l = closeTo(s, pl, 3.2 * P10[ps], tier === 3 && heavy ? -1 : 0, rng);
     return [s, ps, l, pl];
   }
   var COMP = [   // lo, hi, words, where, load, what it's counted in, most
-    [1, 40, 'Your truck went {a} miles. The tow truck went {b}. {go} that has it right.', 'r', 'miles', 'miles'], [1, 30, 'Pump one gave {a} gallons. Pump two gave {b}. {go} that has it right.', 'g', 'fuel', 'gallons'],
-    [0.3, 1.8, 'The red pickup has {a} tons of rocks. The blue one has {b}. {go} that tells the truth.', 'v', 'rocks', 'tons', 1990], [2, 60, 'One crate weighs {a} pounds. The next one weighs {b}. {go} with the true sign.', 'wb', 'crates', 'pounds'],
-    [0.2, 2, 'The old steel plate is {a} inches thick. The new one is {b}. {go} that has it right.', 'w', 'steel', 'inches'], [8, 60, 'Your lap took {a} seconds. The buggy took {b}. {go} that tells it straight.', 'r', 'race', 'seconds'],
-    [2, 9, 'The dump truck holds {a} tons of dirt. The trailer holds {b}. {go} that has it right.', 'v', 'dirt', 'tons'], [2, 60, 'One feed sack weighs {a} pounds. The other weighs {b}. {go} with the true sign.', 'f', 'feed', 'pounds']
+    [1, 40, 'Who drove farther? Your truck: {a} miles. The tow truck: {b}. {go} with the right tag.', 'r', 'miles', 'miles'], [1, 30, 'Is one pump slow? Pump one gave {a} gallons, pump two gave {b}. {go} with the right tag.', 'g', 'fuel', 'gallons'],
+    [0.3, 1.8, 'Weak bridge ahead. The red pickup has {a} tons, the blue one {b}. {go} with the right tag.', 'v', 'rocks', 'tons', 1990], [2, 60, 'Which crate goes on the bottom? One is {a} pounds, one is {b}. {go} with the right tag.', 'wb', 'crates', 'pounds'],
+    [0.2, 2, 'Which plate goes on the bumper? One is {a} inches thick, one is {b}. {go} with the right tag.', 'w', 'steel', 'inches'], [8, 60, 'Who won the race? Your lap took {a} seconds. The buggy took {b}. {go} with the right tag.', 'r', 'race', 'seconds'],
+    [2, 9, 'Two scales, one load of dirt. One says {a} tons, one says {b}. {go} with the right tag.', 'v', 'dirt', 'tons'], [2, 60, 'The big cow gets the big sack. One is {a} pounds, one is {b}. {go} with the right tag.', 'f', 'feed', 'pounds']
   ];
   add('5.compare', '5.2(B)', 'number', 'compare and order two decimals to thousandths and represent comparisons using the symbols >, <, or =', function (tier, rng) {
     var c, r, a, b, pa, pb, x, y, s, i, ch = [], ans, op;
@@ -5395,8 +5462,8 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
     down = Math.floor(n / u) * u; r = n - down >= u / 2 ? down + u : down; word = to === 1 ? 'tenth' : 'hundredth';
     slips = [is(r === down ? down + u : down)]; near = [by(u * 10), by(-u * 10), by(u * 100), by(-u * 100)]; if (tier < 4) near.push(by(u), by(-u));   // went the other way; then one or two spots too far left (3.96 -> 3.0: lost the carry)
     return build({data: {n: n, places: places, to: to}, ask: order(c[2], {n: show(n, places), w: word}, c[3], rng),
-      hint: 'Which two ' + word + 's is it stuck between? Go with the closer one.', hint2: 'It sits between ' + show(down, to) + ' and ' + show(down + u, to) + '. Dead center or past it? Go with the bigger one.'},
-      signs(r, slips, near, size(tier), function (v) { return show(v, to); }, rng, diff, function (x) { return x > 0 && x < r * 10; }), c[3], c[4]);
+      hint: 'Which two ' + word + 's is it stuck between? Go with the closer one.', hint2: 'It sits between ' + show(down, to) + ' and ' + show(down + u, to) + '. Halfway is ' + show(down + u / 2, to + 1) + '. Under that, go smaller. If not, go bigger.'},
+      signs(r, slips, near, 4, function (v) { return show(v, to); }, rng, diff, function (x) { return x > 0 && x < r * 10; }), c[3], c[4]);
   });
 
   // ---- 5.add, 5.sub ---- [lo, hi, most places, words, where, load, counted in, most the two may add to]
@@ -5433,7 +5500,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
     return build({data: {a: a, b: b, pa: pa, pb: pb}, ask: order(c[3], {a: show(a, pa), b: show(b, pb)}, c[4], rng),
       hint: a > 999 && b > 999 ? 'Whole ' + c[6] + ' first: ' + Math.floor(a / 1000) + ' and ' + Math.floor(b / 1000) + '. Then the bits after the point.' : pa === pb ? 'Think of ' + a / P10[p] + (p === 1 ? ' tenths and ' : ' hundredths and ') + b / P10[p] + (p === 1 ? ' tenths. 10 tenths make 1.' : ' hundredths. 100 hundredths make 1.') : 'Park the points in a line first. Then put 0s in the empty spots.',
       hint2: a > 999 && b > 999 ? 'The whole ' + c[6] + ' make ' + x + '. Now put ' + show(a % 1000, p) + ' and ' + show(b % 1000, p) + ' on top of that.' : 'Stack ' + show(a, p) + ' on ' + show(b, p) + ', points in a line. Add from the right.'},
-      numSigns(r, slips, P10[p], 3, fmt, rng), c[4], c[5]);
+      numSigns(r, slips, P10[p], 4, fmt, rng), c[4], c[5]);
   });
   var SUB = [
     [6, 26, 3, 'The tank holds {a} gallons. It has {b} in it now. {go} with what still fits.', 'g', 'fuel', 'gallons'], [5, 40, 3, 'The trip is {a} miles. You have gone {b}. {go} with the miles left to go.', 'r', 'miles', 'miles'],
@@ -5452,7 +5519,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
     return build({data: {a: a, b: b, pa: pa, pb: pb}, ask: order(c[3], {a: show(a, pa), b: show(b, pb)}, c[4], rng),
       hint: pa < pb ? 'Make ' + show(a, pa) + ' as long as the other one: ' + show(a, pb) + '. Now take from that.' : 'Take off the whole ' + c[6] + ' first. Then the bits after the point.',
       hint2: 'First take away ' + Math.floor(b / 1000) + '. That leaves ' + show(a - b + b % 1000, p) + '. Now take away ' + show(b % 1000, p) + '.'},
-      numSigns(r, slips, P10[p], size(tier), function (v) { return show(v, p); }, rng, a), c[4], c[5]);
+      numSigns(r, slips, P10[p], 4, function (v) { return show(v, p); }, rng, a), c[4], c[5]);
   });
 
   // ---- 5.spend ---- opening, then things to buy [name, lo, hi in cents]
@@ -5480,7 +5547,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
     return build({data: {have: have, items: items}, ask: ask,
       hint: n > 1 ? 'Stack up what you spend first. Then take that out of your ' + F.money(have) + '.' : 'Start at the price. Count up to the money you handed over.',
       hint2: n > 1 ? 'You spend ' + F.money(s) + '. Now count up from there to ' + F.money(have) + '.' : 'Go from ' + F.money(s) + ' up to ' + F.bucks(x) + '.' + (x * 100 < have ? ' Then go on up to ' + F.bucks(have / 100) + '.' : '')},
-      numSigns(r, slips, tier === 1 ? 5 : 1, size(tier), F.money, rng, have - 1), c[1], 'money');
+      numSigns(r, slips, tier === 1 ? 5 : 1, 4, F.money, rng, have - 1), c[1], 'money');
   });
 
   // ---- 5.price ---- [lo, hi in cents, most n, words, where, load]
@@ -5509,7 +5576,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
     h2 = n > 10 ? 'Ten cost ' + F.money(each * 10) + (t > 1 ? ', so ' + t * 10 + ' cost ' + F.money(each * t * 10) : '') + '. Now add ' + o + ' more.' : n === 10 && each < 100 ? 'Ten times ' + each + ' cents is ' + each * 10 + ' cents. 100 cents make a dollar.' : n === 10 ? 'Ten times ' + F.bucks(Math.floor(each / 100)) + ' is ' + F.bucks(d / 100) + '. Ten times ' + each % 100 + ' cents is ' + F.money(each % 100 * 10) + '.' : each > 100 ? n + ' times ' + F.bucks(Math.floor(each / 100)) + ' is ' + F.bucks(d / 100) + '. Now do the cents and add.' : 'Do ' + n + ' times ' + each + ' cents. 100 cents make a dollar.';
     return build({data: {each: each, n: n}, ask: order(c[3], {m: F.money(each), n: n}, c[4], rng),
       hint: n === 10 ? 'Ten of them: the point hops one spot.' : n > 10 ? 'Price ten of them first. Then add on the rest.' : each < 100 ? 'Do it all in cents first. Then trade the cents for dollars.' : 'Whole dollars first. Then put the cents on top.', hint2: h2},
-      numSigns(r, slips, tier === 1 ? 5 : tier === 4 ? 10 : 1, size(tier), F.money, rng), c[4], c[5]);
+      numSigns(r, slips, tier === 1 ? 5 : tier === 4 ? 10 : 1, 4, F.money, rng), c[4], c[5]);
   });
 
   // ---- 5.times ---- [a lo, a hi, b lo, b hi, words, where, load]
@@ -5551,7 +5618,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
     else if (A) { h = 'Do the whole part first. Then do the bit after the point.'; h2 = b + ' times ' + A + ' is ' + A * b + '. Now do ' + b + ' times ' + F.dec(a % TEN[pa], pa) + ' and add it on.'; }
     else { o = pa === 1 ? 'tenths' : 'hundredths'; h = 'Count it in ' + o + ': ' + a + ' ' + o + ', ' + b + ' times.'; h2 = 'Do ' + b + ' times ' + a + '. That many ' + o + '. It takes ' + TEN[pa] + ' of them to make 1.'; }
     return build({data: {a: a, pa: pa, b: b, pb: pb}, ask: order(t, {a: F.dec(a, pa), b: F.dec(b, pb)}, pb ? c[3] : c[5], rng), hint: h, hint2: h2},
-      numSigns(r, slips, 1, size(tier), fmt, rng), pb ? c[3] : c[5], pb ? c[4] : c[6]);
+      numSigns(r, slips, 1, 4, fmt, rng), pb ? c[3] : c[5], pb ? c[4] : c[6]);
   });
 
   // ---- 5.div ---- [each lo, each hi, most g, words, where, load, counted in]
@@ -5577,7 +5644,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
     return build({data: {a: a, pa: pa, g: g}, ask: order(c[3], {a: F.dec(a, pa), g: g}, c[4], rng),
       hint: g === 10 ? 'Ten even shares: the point hops one spot to the left.' : q >= 100 ? 'Deal out the whole ' + c[6] + ' first. Then split up what is left.' : 'Not enough for 1 each. Trade the wholes for tenths, then split.',
       hint2: q >= 100 ? g + ' times ' + Math.floor(q / 100) + ' is ' + g * Math.floor(q / 100) + '. That leaves ' + trim((q % 100) * g) + ' to split ' + g + ' ways.' : q < 10 || q % 10 === 0 ? 'Each one is under ' + (q < 10 ? '0.1' : '1') + '. Think of it as ' + F.whole(a) + (pa === 1 ? ' tenths' : ' hundredths') + ', split ' + g + ' ways.' : 'Each one is under 1. ' + g + ' times ' + F.dec(Math.floor(q / 10), 1) + ' is ' + trim(Math.floor(q / 10) * 10 * g) + '. How much is left to split?'},
-      numSigns(r, slips, 1, size(tier), function (v) { return F.dec(v, p); }, rng, Math.floor(p === 2 ? a * TEN[2 - pa] : a / TEN[pa - 1]) - 1), c[4], c[5]);
+      numSigns(r, slips, 1, 4, function (v) { return F.dec(v, p); }, rng, Math.floor(p === 2 ? a * TEN[2 - pa] : a / TEN[pa - 1]) - 1), c[4], c[5]);
   });
 
   // ---- 5.unit ---- [each lo, each hi in cents, words, where, load]
@@ -5601,7 +5668,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
     return build({data: {total: t, g: g}, ask: order(c[2], {n: g, m: F.money(t)}, c[3], rng),
       hint: g === 10 ? 'Ten even shares: the point hops one spot to the left.' : d ? 'Deal out the whole dollars first. Then split up what is left.' : 'Not enough for a dollar each. Split it up in cents.',
       hint2: d ? g + ' times ' + F.bucks(d) + ' is ' + F.bucks(d * g) + '. That leaves ' + F.money(t - d * g * 100) + ' to split ' + g + ' ways.' : 'That is ' + F.whole(t) + ' cents. ' + g + ' times ' + low + ' is ' + F.whole(g * low) + '. How much is left to split?'},
-      numSigns(r, slips, 1, size(tier), F.money, rng, t - 1), c[3], c[4]);
+      numSigns(r, slips, 1, 4, F.money, rng, t - 1), c[3], c[4]);
   });
 
   // ---- 5.budget, 5.fix ---- budget words, fix words, where, then [name, lo, hi dollars]
@@ -5631,7 +5698,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
     return build({data: {income: income, costs: costs, last: th[n][0]}, show: {p: 'list', rows: rows},
       ask: x, say: speak(fill(c[0], {m: f(income)})) + said + x.slice(x.indexOf(' The rest goes')),
       hint: 'Add up what is already spent. The rest is yours to use.', hint2: 'You have ' + f(s) + ' spent already. How much gets you from there to ' + f(income) + '?'},
-      numSigns(r, slips, tier === 1 ? 500 : whole ? 100 : tier === 3 ? 25 : 5, size(tier), f, rng, income - 1), c[2], 'money');
+      numSigns(r, slips, tier === 1 ? 500 : whole ? 100 : tier === 3 ? 25 : 5, 4, f, rng, income - 1), c[2], 'money');
   });
   function off(tier, rng) { return tier === 1 ? MT.int(1, 2, rng) * 5 : MT.pick(tier === 4 ? [1, 5, 10, 10, 20] : [5, 10, 10, 20], rng); }
   add('5.fix', '5.10(E)', 'money', 'describe actions that might be taken to balance a budget when expenses exceed income', function (tier, rng) {
@@ -5727,7 +5794,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
       hint2: tier < 3 ? (n === 1 ? d + ' parts the same size make ' + w + '. How big is one part?' : 'One part is ' + w / d + '. You want ' + n + ' parts.') : 'That is ' + n * w + ', split ' + d + ' ways. What is left over goes on top of ' + d + '.' + x};
     one = w / d;                                                   // one part too many or too few
     if (tier < 3) { r = r[0] / d; slips = [by(one), by(-one), by(1), by(-1), by(2), by(-2), w - r]; if (n > 1) slips.push(one);    // or just one part, or the part you leave behind
-      do q = numSigns(r, slips, 1, 3, F.whole, rng, w - 1); while (r < 10 && w > 13 && !q.choices.some(function (c, i) { return i !== q.answer && c.label.length === 1; }));   // never the one short sign
+      do q = numSigns(r, slips, 1, 4, F.whole, rng, w - 1); while (r < 10 && w > 13 && !q.choices.some(function (c, i) { return i !== q.answer && c.label.length === 1; }));   // never the one short sign
       return build(o, q, t[1], t[2]); }
     return build(o, fracSigns(r, [off1(w), off1(-w), whole1(1), whole1(-1), n > 1 ? [w, d] : null, [w * (d - n), d], [Math.floor(r[0] / d) * d + d - r[0] % d, d]], size(tier), rng, [w, 1]), t[1], t[2]);
   });
@@ -5751,7 +5818,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
     r = w * d; u = '1/' + d; t = MT.pick(x ? (60 % d || w > 12 ? WU.slice(1) : WU) : UW, rng); o = {data: {kind: kind, w: w, d: d}, ask: order(t[0], {w: w, u: u}, t[1], rng)};
     if (x) { o.hint = 'How many ' + u + ' pieces come out of just 1 whole?'; o.hint2 = 'Each whole makes ' + d + ' of them. You have ' + w + ' wholes.'; }
     else { o.hint = 'Cut each ' + u + ' piece ' + w + ' ways. How many of those tiny ones make 1 whole?'; o.hint2 = '1 whole is ' + d + ' pieces of ' + u + '. Cut each one ' + w + ' ways. How many tiny pieces?'; }
-    return build(o, numSigns(r, [w + d, by(-w), by(w), by(-d), by(d), x && w % d === 0 ? w / d : 0], 1, size(tier), x ? F.whole : function (v) { return '1/' + v; }, rng), t[1], t[2]);   // added; one whole or one part too many
+    return build(o, numSigns(r, [w + d, by(-w), by(w), by(-d), by(d), x && w % d === 0 ? w / d : 0], 1, x ? 4 : size(tier), x ? F.whole : function (v) { return '1/' + v; }, rng), t[1], t[2]);   // added; one whole or one part too many
   });
 })(typeof window !== 'undefined' ? window : global);
 
@@ -5790,7 +5857,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
   add('2.haul', '2.6(B)', 'muldiv', 2, 'describe contextual division situations in which a set of concrete objects is separated into equivalent sets', function (tier, rng) {
     var g, e, t, lo = [6, 13, 25][tier - 1], hi = [12, 24, 40][tier - 1];
     do { g = tier === 3 ? MT.pick([3, 4, 5, 6, 10], rng) : MT.int(2, 5, rng); e = MT.int(2, 12, rng); t = g * e; } while (t < lo || t > hi || e === g);
-    return build(MT.pick(HAUL, rng), {t: t, g: g}, {total: t, g: g}, e, 'Give each truck one crate. Go around again until all ' + t + ' are gone.',
+    return build(MT.pick(HAUL, rng), {t: t, g: g}, {total: t, g: g}, e, 'Give each truck one crate. Go around until all ' + t + ' are gone.',
       e > 2 ? 'Once around uses ' + g + '. Twice uses ' + 2 * g + '. How many times uses ' + t + '?' : 'Once around uses ' + g + '. How many times around uses ' + t + '?',
       {p: 'items', k: 'crate', n: t, lay: 'scatter', seed: t * 11 + g});
   });
@@ -5878,21 +5945,27 @@ w    = which way it last moved (1 or -1), for the grown-ups screen; g:1 = a grow
 A ladder rests (left out of the draw, place kept) while even its lowest band is above the kid's usual band.
 Beside them: from (starting band), at (jobs done at the start), last (last two ladders), type (last type asked), bag (turns left this round).
 When the kid picked the place by tapping a truck: tap:1, six = first tries so far, a fresh six each time until 8 jobs are done, and say:1 while jobs
-are read aloud whatever the band. low = bands taken off since, stop:1 = the rest of the job that brought it down doesn't count.
+are read aloud whatever the band. dry = jobs since one with a crate stop. low = bands taken off since (then every job is read aloud), stop:1 = the rest of the job that brought it down doesn't count.
 Others loop over MT.nudge.SKILLS, read with .at() and change with .move(). */
 (function (root) {
 var MT = root.MT = root.MT || {};
 var N = MT.nudge = {SKILLS: ['count', 'number', 'addsub', 'muldiv', 'money', 'frac', 'shape']};
 var MUTE = {'k.find': 1, 'k.coin': 1, 'k.shape': 1, 'k.solid': 1, 'k.more': 1, 'k.bigger': 1, 'k.longer': 1};
+var LOAD = {'k.load': 1, '1.make10': 1, '2.haul': 1, '3.haul': 1, '4.rest': 1, '5.fill': 1, '5.cut': 1};      // the crate jobs
 var FALL = 3, now = null;                                               // most bands one step down may drop; the state last played
 function bandOf(place) { return place === 'PK' || place === 'K' ? 0 : MT.clamp(parseInt(place, 10) || 0, 0, 5); }
-function mute() { return !!MT.say && MT.say.ok === false; }
+function mute(s) { var d = MT.save && MT.save.data; return !!MT.say && MT.say.ok === false || !!(s && s.from === 0 && d && d.set && d.set.mute); }
+function wordy(t) {
+var k, i, rng; if (t.wordy !== undefined || !t.make) return !!t.wordy;
+t.wordy = false; rng = MT.rng(7); for (k = 1; k <= t.tiers; k++) for (i = 0; i < 6; i++) if (!t.make(k, rng).show) t.wordy = true;
+return t.wordy;
+}
 function voiced(k) { var i; for (i in MUTE) if (MT.math.types[i] && MT.math.types[i].skill === k) return true; return false; }
 function isList(v) { return Object.prototype.toString.call(v) === '[object Array]'; }
-N.ladder = function (skill) {
-var o = MT.math.order, l = [], at = {}, i, k, t, m = mute();
+N.ladder = function (skill, s, words) {
+var o = MT.math.order, l = [], at = {}, i, k, t, m, w; s = s || MT.save && MT.save.data && MT.save.data.skills; m = mute(s); w = m && !words && !!s && s.from === 0;
 for (i = 0; i < o.length; i++) {
-t = MT.math.types[o[i]]; if (!t || t.skill !== skill || (m && MUTE[o[i]])) continue;
+t = MT.math.types[o[i]]; if (!t || t.skill !== skill || (m && MUTE[o[i]]) || (w && wordy(t))) continue;
 for (k = 1; k <= t.tiers; k++) (at[t.band * 9 + k] = at[t.band * 9 + k] || []).push(o[i]);
 }
 for (i = 0; i < 54; i++) if (at[i]) l.push({band: Math.floor(i / 9), tier: i % 9, types: at[i]});
@@ -5913,35 +5986,35 @@ if (!isList(e.h)) e.h = []; if (!(e.m >= 0)) e.m = 0;
 if (!(e.b >= 0 && e.t >= 1)) { if (l.length) pin(e, l[MT.clamp(Math.floor(e.r) || 0, 0, l.length - 1)]); else { e.b = s.from || 0; e.t = 1; } }
 e.r = l.length ? find(l, e.b, e.t) : 0; return e;
 }
-function look(s) {
+function look(s, words) {
 var o = [], i, k, l, e;
-for (i = 0; i < N.SKILLS.length; i++) { k = N.SKILLS[i]; l = N.ladder(k); e = entry(s, k, l); if (l.length) o.push({k: k, l: l, e: e, band: Math.min(e.b, l[e.r].band)}); }
-return o;
+for (i = 0; i < N.SKILLS.length; i++) { k = N.SKILLS[i]; l = N.ladder(k, s, words); e = entry(s, k, l); if (l.length) o.push({k: k, l: l, e: e, band: Math.min(e.b, l[e.r].band)}); }
+return o.length || words ? o : look(s, true);
 }
 function end(x) { return x.l[x.l.length - 1].band; }
-function floored(x) { return x.l[0].band > 0 && x.band <= x.l[0].band && mute() && voiced(x.k); }
+function floored(x, s) { return x.l[0].band > 0 && x.band <= x.l[0].band && mute(s) && voiced(x.k); }
 function usual(s, o) {
 var m = -1, was, b, i;
 do {
-was = m; b = []; for (i = 0; i < o.length; i++) if (!o[i].e.off && end(o[i]) >= was && !floored(o[i])) b.push(o[i].band);
+was = m; b = []; for (i = 0; i < o.length; i++) if (!o[i].e.off && end(o[i]) >= was && !floored(o[i], s)) b.push(o[i].band);
 b.sort(); if (b.length) m = Math.max(was, b[Math.floor((b.length - 1) / 2)]);
 } while (m > was);
 return m < 0 ? s.from || 0 : m;
 }
 function top(o, mid) { var i, t = -1; for (i = 0; i < o.length; i++) if (!o[i].e.off && (o[i].e.g || o[i].l[0].band <= mid)) t = Math.max(t, o[i].e.b); return t; }
-function rests(x, mid, high) { return !x.e.off && !x.e.g && x.l[0].band > (mute() && voiced(x.k) ? Math.max(mid, high) : mid); }
+function rests(x, mid, high, s) { return !x.e.off && !x.e.g && x.l[0].band > (mute(s) && voiced(x.k) ? Math.max(mid, high) : mid); }
 N.median = function (s) { return usual(s, look(s)); };
 N.start = function (place, by) {
 var s = {last: [], from: bandOf(place), type: '', bag: []}, i, l, k, e;
 for (i = 0; i < N.SKILLS.length; i++) {
-k = N.SKILLS[i]; l = N.ladder(k); e = s[k] = {b: s.from, t: place === 'K' ? 2 : 1, r: 0, h: [], m: 0}; e.r = l.length ? find(l, e.b, e.t) : 0;
+k = N.SKILLS[i]; l = N.ladder(k, s); e = s[k] = {b: s.from, t: place === 'K' ? 2 : 1, r: 0, h: [], m: 0}; e.r = l.length ? find(l, e.b, e.t) : 0;
 if (!l.length || l[0].band > s.from || (k === 'frac' && s.from === 5)) e.off = 1;
 }
-if (by === 'kid') { s.tap = 1; s.six = []; }
+if (by === 'kid') { s.tap = 1; s.six = []; } else if (by === 'hub') s.six = [];   // a grade can be far off too; only a grown-up's own pick is left alone
 return s;
 };
 function early(s, first) {
-var l = 0, i, n, k, a, b; if (!s.tap || !isList(s.six)) return;
+var l = 0, i, n, k, a, b; if (!isList(s.six)) return;
 s.six.push(first ? 1 : 0); for (i = 0; i < s.six.length; i++) l += 1 - s.six[i];
 if (l >= 4 && s.from > 0) {
 n = N.start(s.from < 3 ? 'PK' : String(s.from - 2), 'kid'); n.low = (s.low || 0) + s.from - n.from; n.stop = 1; n.last = s.last || []; n.type = s.type || '';
@@ -5977,8 +6050,8 @@ var o, i, x, mid, pool = [], low = 9, high, rung, types, stops;
 rng = rng || Math.random; jobs = jobs || 0; delete s.stop; if (jobs >= 8) delete s.six; if (!isList(s.last)) s.last = []; if (!isList(s.bag)) s.bag = []; if (!(s.at <= jobs)) s.at = jobs;
 if (s.tap && jobs - s.at < 3) s.say = 1; else delete s.say;
 o = look(s); mid = open(s, o, jobs); high = top(o, mid);
-for (i = 0; i < o.length; i++) { x = o[i]; if (!x.e.off && !rests(x, mid, high) && end(x) >= mid && x.l[x.e.r].band <= Math.max(mid, x.e.b)) pool.push(x); }
-if (mute()) for (i = 0; i < o.length; i++) { x = o[i]; if (x.e.b < x.l[0].band && x.l[0].band <= high && voiced(x.k)) { pin(x.e, x.l[0]); delete x.e.off; pool.push(x); } }
+for (i = 0; i < o.length; i++) { x = o[i]; if (!x.e.off && !rests(x, mid, high, s) && end(x) >= mid && x.l[x.e.r].band <= Math.max(mid, x.e.b)) pool.push(x); }
+if (mute(s)) for (i = 0; i < o.length; i++) { x = o[i]; if (x.e.b < x.l[0].band && x.l[0].band <= high && voiced(x.k)) { pin(x.e, x.l[0]); delete x.e.off; pool.push(x); } }
 if (!pool.length) {   // nothing out yet for this kid: the easiest there is
 for (i = 0; i < o.length; i++) low = Math.min(low, o[i].l[o[i].e.r].band);
 for (i = 0; i < o.length; i++) if (o[i].l[o[i].e.r].band === low) pool.push(o[i]);
@@ -5986,14 +6059,17 @@ for (i = 0; i < o.length; i++) if (o[i].l[o[i].e.r].band === low) pool.push(o[i]
 if (!pool.length) return null;
 x = draw(s, pool, rng); rung = x.l[x.e.r]; stops = rng() < 0.4 || (x.e.h.length && !has(x.e.h, 0)) ? 3 : 2;   // on a clean run: the longer job, so they move on sooner
 types = MT.shuffle(rung.types, rng);
+i = types.indexOf('5.compare'); if (i >= 0 && types.length > 1 && (!jobs || rng() < 0.4)) types.splice(i, 1);
 if (types.length > 1 && types[0] === s.type) types.push(types.shift());
+if (s.dry >= 2) for (i = 1; i < types.length; i++) if (LOAD[types[i]]) types.unshift(types.splice(i, 1)[0]);
+s.dry = (s.dry || 0) + 1; for (i = 0; i < stops; i++) if (LOAD[types[i % types.length]]) s.dry = 0;
 s.last = [s.last.length ? s.last[s.last.length - 1] : '', x.k]; s.type = types[(stops - 1) % types.length]; now = s;
 return {skill: x.k, rung: x.e.r, band: rung.band, tier: rung.tier, types: types, stops: stops};
 };
 MT.on('job:ask', function (e) { if (now && e.q && e.q.id) now.type = e.q.id; });      // what was really asked, if the job is dropped half way
 N.move = function (s, skill, by) { var a = N.at(s, skill), r = move(s, skill, by); if (r && !a.open) s[skill].g = 1; return r; };
 function move(s, skill, by) {
-var l = N.ladder(skill), e = entry(s, skill, l), r = e.r + (by > 0 ? 1 : -1); if (!l[r]) return null;
+var l = N.ladder(skill, s), e = entry(s, skill, l), r = e.r + (by > 0 ? 1 : -1); if (!l[r]) return null;
 e.h = []; e.m = 0; delete e.c; e.r = r; pin(e, l[r]); delete e.off; e.w = by > 0 ? 1 : -1; return by > 0 ? 'up' : 'down';
 }
 N.result = function (s, skill, first) {
@@ -6002,7 +6078,7 @@ r = score(s, skill, first); early(s, first); return r;
 };
 function score(s, skill, first) {
 var l, e, i, n = 0, a, b;
-l = N.ladder(skill); e = entry(s, skill, l); if (!l.length) return null;
+l = N.ladder(skill, s); e = entry(s, skill, l); if (!l.length) return null;
 e.h.push(first ? 1 : 0); while (e.h.length > 5) e.h.shift(); e.m = first ? 0 : e.m + 1;
 for (i = 0; i < e.h.length; i++) n += e.h[i];
 a = l[e.r].band; if (!first) delete e.c;
@@ -6014,10 +6090,10 @@ if (e.m >= 2) { e.h = []; e.m = 0; b = l[e.r - 1]; return b && a - b.band <= FAL
 return null;
 }
 N.at = function (s, skill) {
-var o = look(s), mid = usual(s, o), high = top(o, mid), i, x, g; for (i = 0; i < o.length; i++) if (o[i].k === skill) { x = o[i]; g = x.l[x.e.r]; return {band: g.band, tier: g.tier, open: !x.e.off && !rests(x, mid, high), rest: rests(x, mid, high), done: end(x) < mid, rung: x.e.r, rungs: x.l.length, types: g.types, went: x.e.w || 0}; }
+var o = look(s), mid = usual(s, o), high = top(o, mid), i, x, g; for (i = 0; i < o.length; i++) if (o[i].k === skill) { x = o[i]; g = x.l[x.e.r]; return {band: g.band, tier: g.tier, open: !x.e.off && !rests(x, mid, high, s), rest: rests(x, mid, high, s), done: end(x) < mid, rung: x.e.r, rungs: x.l.length, types: g.types, went: x.e.w || 0}; }
 return null;
 };
-N.spoken = function (band, s) { s = s || now || (MT.save && MT.save.data && MT.save.data.skills); return band <= 1 || !!(s && s.say); };
+N.spoken = function (band, s) { s = s || now || (MT.save && MT.save.data && MT.save.data.skills); return band <= 1 || !!(s && (s.say || s.low)); };
 })(typeof window !== 'undefined' ? window : global);
 </script>
 <script>
@@ -6293,6 +6369,21 @@ N.spoken = function (band, s) { s = s || now || (MT.save && MT.save.data && MT.s
     if (named && !hasWord(named, load)) return false;
     return !home || !site || home === site || (named ? !WIDE[load] : k === 'pump' || k === 'road');
   }
+  // Where a load can sensibly go (docks, pumps, roads) or come from (the farm, the gravel yard). Not listed = no order.
+  var GOES = {bakery: 'bread rolls buns cake cakes pie cookies donuts dough flour pizza apples pumpkins eggs crates boxes barrels',
+    warehouse: 'bread rolls cakes flour apples pumpkins eggs hay feed corn bricks rocks gravel dirt sand stones crates boxes barrels cans bolts nails parts tools tires oil logs boards pipes steel wire cable rope chain hoses tarps cones ladders canoes',
+    gas: 'crates boxes barrels cans bolts parts tools tires oil', fork: 'crates boxes cones logs boards pipes bricks rocks gravel dirt sand stones',
+    farm: 'apples pumpkins melons honey hay feed corn eggs milk crates', gravel: 'rocks gravel stones dirt sand bricks crates'};
+  var PLACE = {bakery: /\bbak(ery|ers?)\b/i, farm: /\b(farm\w*|barns?)\b/i, gas: /\b(gas|pumps?)\b/i, elsewhere: /\b(stores?|shops?|diner|school|town)\b/i};
+  // One short order for the first stop: "Boxes to the warehouse." Nothing when it would argue with the words: a price, another place's name, or
+  // a tale about the same load told by somebody who isn't there (or who wants it where it's being picked up).
+  function order(q, site, id) {
+    var c = q && q.cargo, load = q && q.mode === 'load', t, p, home; if (!c || !site || !hasWord(GOES[site.id] || '', c) || /[$\u00a2]/.test(q.ask)) return '';
+    if (!load) for (p in PLACE) if (p !== site.id && PLACE[p].test(q.ask)) return '';
+    if (id >= 0) { t = TALES[KINDS[Math.floor(id / PER)]][id % PER]; home = HOME[t.charAt(0)]; if (t.charAt(1) === ':' && (load || home && home !== site.id)) return ''; }
+    p = site.name.charAt(0).toLowerCase() + site.name.slice(1).toLowerCase(); if (p.indexOf('the ') !== 0) p = 'the ' + p;
+    return load ? 'Pick up ' + c + ' at ' + p + '.' : c.charAt(0).toUpperCase() + c.slice(1) + ' to ' + p + '.';
+  }
   // Radio lines go by the job in hand, or where this kid started
   function bandNow() { var n = MT.jobs && MT.jobs.now, p = MT.save && MT.save.data && MT.save.data.place; return n && n.band >= 0 ? n.band : p === 'PK' || p === 'K' ? 0 : p ? +p : 2; }
 
@@ -6304,13 +6395,14 @@ N.spoken = function (band, s) { s = s || now || (MT.save && MT.save.data && MT.s
       id = fresh(ids, old, rng); mark(old, id, KINDS.length * PER); return story(id, band);
     },
     again: function (id, band) { return id >= 0 && id < KINDS.length * PER && Math.floor(id) === id ? story(id, band) : null; },   // a job picked up after a reload
+    order: order,
     host: function (site) { var k; for (k in HOME) if (HOME[k] === site) return WHO[k]; return WHO.D; },                            // who talks at a later stop
     line: function (kind, rng, band) {
       var p = LINES[kind], l, s, old; if (!p) return '';
       l = size(band >= 0 ? band : bandNow()) === 2 ? p[0].concat(p[1]) : p[0]; old = said[kind] = said[kind] || [];
       s = fresh(l, old, rng); mark(old, s, 60); return s;
     },
-    all: {tales: TALES, lines: LINES, who: WHO, kinds: KINDS, story: story, group: group, groups: GROUPS, home: HOME}   // for the tests
+    all: {tales: TALES, lines: LINES, who: WHO, kinds: KINDS, story: story, group: group, groups: GROUPS, goes: GOES, home: HOME}   // for the tests
   };
 })(typeof window !== 'undefined' ? window : global);
 
@@ -6545,13 +6637,15 @@ tries = 0; return send(e);
    first miss), spoken, band, tier, t (seconds this question has been up), bay (bay being loaded or slid through).
    After 2 misses at a pick stop, bands 2 and up get fresh signs once: job:fresh {q, hint, say, stop, stops, site, spoken}.
    The job in hand is kept in the save (`job`), so it goes on after a reload. A job put down before its first bay waits on its pad.
-   Extra bus event: job:bay {i, name} when the truck drives into a bay from the front (say picture names on this, never before). */
+   job:start also has pay, and order ("Boxes to the warehouse.", or ''); its text and say begin with the order. job:count from the tip-out pad
+   has tip: true; job:wrong at a crate stop has over: true when there were too many.
+   Extra bus event: job:bay {i, name} when the truck drives into a bay from the front (what's said comes with job:right and job:wrong). */
 (function (root) {
   var MT = root.MT = root.MT || {};
   var T = MT.T, PI = Math.PI, abs = Math.abs, floor = Math.floor, max = Math.max, min = Math.min;
   var J = MT.jobs = {now: null}, S = null, rng = Math.random, me = null;
   var stay = {id: null, t: 0, wait: null}, lastSite = null, lastAsk = '', front = -1, px = 0, py = 0, seen = false;
-  var clock = 0, dumpOn = false, dumpT = 0, from = null, lifted = false, kept = {}, back = false;
+  var clock = 0, dumpOn = false, dumpT = 0, onT = 0, from = null, lifted = false, kept = {}, back = false;
 
   function data() { return (MT.save && MT.save.data) || S || (S = {}); }
   function site(id) { var l = MT.map.sites, i; for (i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
@@ -6605,8 +6699,8 @@ tries = 0; return send(e);
   function tell(n, st) { n.story = st; n.title = st.title; n.who = host(n); }
   function host(n) { return n.stop > 1 && MT.stories && MT.stories.host ? MT.stories.host(n.site.id) : n.story.who; }     // later stops: whoever works there
   function hello(n) {
-    var st = n.story; if (n.board) stay.wait = n.board; keep();
-    MT.emit('job:start', {title: n.title, who: n.who, text: st.start, say: st.sayStart || st.start, stops: n.stops, spoken: n.spoken}); ask(n); swing();
+    var st = n.story, o = MT.stories && MT.stories.order ? MT.stories.order(n.q, n.site, st.id) : '', p = o ? o + ' ' : ''; if (n.board) stay.wait = n.board; keep();
+    MT.emit('job:start', {title: n.title, who: n.who, text: p + st.start, say: p + (st.sayStart || st.start), order: o, pay: n.pay, stops: n.stops, spoken: n.spoken}); ask(n); swing();
   }
   // Where the ladder stood when the job was handed out; if a grown-up or a new starting place moves it, a job left on a pad is thrown away
   function rungOf(skill) { var a = MT.nudge.at && MT.nudge.at(data().skills, skill); return a ? a.band + '.' + a.tier : ''; }
@@ -6715,12 +6809,13 @@ tries = 0; return send(e);
       if (abs(u) < hl && abs(v) < hw) { c.got = ++clock; n.loaded++; MT.emit('job:count', {n: n.loaded, x: c.x, y: c.y, up: true, spoken: n.spoken}); }
     }
     on = d && MT.dist(t.x, t.y, d.x, d.y) < d.r;
-    if (on && !dumpOn) dumpT = 0; dumpOn = on;
-    if (on && n.loaded) { dumpT -= dt; if (dumpT <= 0) { dumpT += 0.5; tip(n); } }
+    if (on && !dumpOn) dumpT = onT = 0; dumpOn = on;
+    if (on) onT += dt;      // driving across it costs nothing: be slow on it, or stay
+    if (on && n.loaded && (speed(t) < 120 || onT >= 0.4)) { dumpT -= dt; if (dumpT <= 0) { dumpT += 0.5; tip(n); } }
   }
   function tip(n) {      // last one on, first one off, back to its own spot
     var i, b = null; for (i = 0; i < n.crates.length; i++) if (n.crates[i].got && (!b || n.crates[i].got > b.got)) b = n.crates[i];
-    if (!b) return; b.got = false; n.loaded--; MT.emit('job:count', {n: n.loaded, x: b.x, y: b.y, up: false, spoken: n.spoken});
+    if (!b) return; b.got = false; n.loaded--; MT.emit('job:count', {n: n.loaded, x: b.x, y: b.y, up: false, tip: true, spoken: n.spoken});
   }
 
   // ---------------------------------------------------------------- every frame
@@ -6780,7 +6875,7 @@ tries = 0; return send(e);
     n.tries++; n.miss++; if (n.q.mode === 'pick') n.shut.push(i);
     again = due(n); hints(n); if (again) n.note = n.sayNote = null;      // new signs are coming, with a hint of their own
     n.phase = 'slide'; from = {x: t.x, y: t.y, a: t.a}; lifted = false; keep();
-    MT.emit('job:wrong', {hint: n.note || '', say: n.sayNote || '', tries: n.tries, i: i, fresh: again, spoken: n.spoken, x: t.x, y: t.y});
+    MT.emit('job:wrong', {hint: n.note || '', say: n.sayNote || '', tries: n.tries, i: i, fresh: again, over: n.q.mode === 'load' && n.loaded > n.need, spoken: n.spoken, x: t.x, y: t.y});
   }
   // Through the back door, sideways along the lane, and out at the near end of it, where the muddy way round to the front begins
   function mudLane(s, i) { var b = s.bays[i], y = s.yard, l = b.x + b.w / 2 < y.x + y.w / 2; return {x: l ? y.x - 2.5 * T : y.x + y.w + 2.5 * T, y: b.y - 1.5 * T}; }
@@ -6983,7 +7078,7 @@ if (asking) askCard(W, root.innerHeight - 44); if (ring) mark();
 function tabButton(p, t, i, w) { var b = el('button', 'mtg-tab' + (t[0] === tab ? ' on' : ''), p), c = el('canvas', '', b), d, x = el('div', '', b, t[1]); c.width = 96; c.height = 64; c.style.cssText = 'position:absolute;top:3px;width:48px;height:32px;left:' + (w - 54) / 2 + 'px'; x.style.cssText = 'position:absolute;left:0;right:0;bottom:3px;font-size:14px;line-height:16px'; d = c.getContext('2d'); d.scale(2, 2); if (t[0] === 'upgrade') tire(d, 24, 16, 13); else if (t[0] === 'truck') side(d, 6, 4, 36, '#d23b2c'); else if (t[0] === 'paint') { d.fillStyle = '#2f6fc4'; circle(d, 16, 17, 9); d.fillStyle = '#f0bd2c'; circle(d, 31, 11, 7); d.fillStyle = '#d23b2c'; circle(d, 31, 24, 6); } else if (t[0] === 'horn') animal(d, 'beep', 24, 16, 16); else coin(d, 24, 16, 13); b.style.left = (i * w + 3) + 'px'; b.style.width = (w - 6) + 'px'; b.setAttribute('data-tab', t[0]); tap(b, 'tab-' + t[0], function () { tab = t[0]; note = ''; G.render(); }); }
 function tile(p, it, s, x, y, w, h) {
 var c = MT.catalog.can(s, it.id), own = c.why === 'owned', on = own && MT.catalog.using(s, it.id), pend = busy === it.id || s.pend && s.pend.item === it.id, open = c.ok || (c.why === 'gold' && !pend && !stops(it, s, c));
-var b = el('button', 'mtg-tile' + (on ? ' on' : own ? '' : open ? ' can' : ' no'), p), f = Math.max(12, Math.min(Math.max(22, h * 0.065), h * 0.095, w * 0.12)), foot = Math.max(24, f * 1.7), words = h > 118 && it.does !== 'Paint' && it.does !== 'Honk!', name = h > 72, ph = h - foot - (name ? f * 1.25 : 0) - (words ? f * 1.1 : 0) - 5, cv, d, pr = Math.min(2, root.devicePixelRatio || 1);
+var b = el('button', 'mtg-tile' + (on ? ' on' : own ? '' : open ? ' can' : ' no'), p), f = Math.max(12, Math.min(Math.max(22, h * 0.065), h * 0.095, w * 0.12)), foot = Math.max(24, f * 1.7), words = h > 118 && it.does !== 'Paint' && it.does !== 'Honk!' && f * 0.84 >= 13, name = h > 72, ph = h - foot - (name ? f * 1.25 : 0) - (words ? f * 1.1 : 0) - 5, cv, d, pr = Math.min(2, root.devicePixelRatio || 1);
 b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.width = w + 'px'; b.style.height = h + 'px'; b.setAttribute('data-id', it.id); b.setAttribute('aria-label', it.say);
 cv = el('canvas', '', b); cv.style.position = 'absolute'; cv.style.left = cv.style.top = '0'; cv.width = w * pr; cv.height = ph * pr; cv.style.width = w + 'px'; cv.style.height = ph + 'px'; d = cv.getContext('2d'); d.scale(pr, pr); picture(d, it, w, ph, !own && !open && c.why !== 'cash' && !pend);
 if (name) e(b, 'mtg-n', it.name + (c.why === 'jobs' ? '  ' + MT.fmt.bucks(it.cash) : ''), f, w).style.bottom = (foot + (words ? f * 1.1 : 0) + 4) + 'px'; if (words) e(b, 'mtg-d', it.does, f * 0.84, w).style.bottom = (foot + 4) + 'px';
@@ -7257,12 +7352,14 @@ wrap.addEventListener('contextmenu', stop); wrap.addEventListener('gesturestart'
 /* Mud Town HUD: money, radio strip, way arrow, buttons, the "which truck" board, settings, and who speaks when.
 DOM over the canvas; every icon is drawn here and shows what it does, for a driver who can't read. CONTRACT.md, Page.
 MT.hud.init(root el), .update(dt), .line(text, say, secs), .tap(el, down, up), .icon(name, size) -> canvas, .open (settings are up),
-.pads(secs) = show the way to the nearest job pad for a while (after a paid job, and from the garage when cash is short). */
+.pads(secs) = show the way to the nearest job pad for a while (after a paid job, and from the garage when cash is short).
+When the cash reaches mud tires, a wrench shows the way to the garage instead. */
 (function (root) {
 var MT = root.MT = root.MT || {};
 var H = MT.hud = {open: false}, box = null, el = {}, W = 0, HH = 0, doc = null, PI = Math.PI;
 var line = null, key = '', stripBox = null, cashShown = null, cashKey = '', cashDrawn = null, moved = 0, lastX = null, lastY = 0, slow = 0, start = '', arrowA = null, ctl = '';
 var tale = null, joke = null, next = null, armed = 0, seek = 0, idle = 0, seekA = null, lastSeen = null, hornBox = null, foot = 0;
+var way = 'job', owed = false, visited = false, hush = 0, came = false, many = null;   // hush: seconds since the ask was last heard out
 function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 function fill(c, f) { c.fillStyle = f; c.fill(); }
 function poly(c, p, f, s, w) { var i; c.beginPath(); c.moveTo(p[0], p[1]); for (i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); if (f) fill(c, f); if (s) { c.strokeStyle = s; c.lineWidth = w; c.stroke(); } }
@@ -7292,6 +7389,7 @@ again: function (c) { c.save(); c.translate(-1, 11); c.scale(0.66, 0.66); speake
 gear: function (c) { var i, a; c.beginPath(); for (i = 0; i < 32; i++) { a = i / 32 * 2 * PI; c.lineTo(32 + Math.cos(a) * (i % 4 < 2 ? 26 : 19), 32 + Math.sin(a) * (i % 4 < 2 ? 26 : 19)); } c.closePath(); fill(c, '#7b7468'); c.strokeStyle = INK; c.lineWidth = 2.5; c.stroke(); dot(c, 32, 32, 9, '#fff7e3'); arc(c, 32, 32, 9, 0, 7, INK, 2.5); },
 drop: function (c) { board(c); dot(c, 47, 47, 14, '#fff7e3'); arc(c, 47, 47, 14, 0, 7, INK, 3); seg(c, [41, 41, 53, 53], INK, 5); seg(c, [53, 41, 41, 53], INK, 5); },
 job: function (c) { dot(c, 32, 32, 30, YEL); arc(c, 32, 32, 29, 0, 7, INK, 3.5); c.save(); c.translate(7.5, 5); c.scale(0.78, 0.78); board(c); c.restore(); },
+wrench: function (c) { dot(c, 32, 32, 30, ORG); arc(c, 32, 32, 29, 0, 7, INK, 3.5); turned(c, PI / 4, function () { c.beginPath(); c.moveTo(27, 56); c.lineTo(27, 29); c.arc(32, 20, 11, 2, -2.1, true); c.lineTo(27, 21); c.lineTo(37, 21); c.lineTo(37.5, 10.5); c.arc(32, 20, 11, -1, 1.14, false); c.lineTo(37, 56); c.arc(32, 56, 5, 0, PI, false); c.closePath(); fill(c, '#f2efe6'); c.strokeStyle = INK; c.lineWidth = 3; c.stroke(); }); },
 keys: function (c) { [[22, 6, 0], [1, 28, -1], [22, 28, 2], [43, 28, 1]].forEach(function (k) { rr(c, k[0], k[1], 20, 20, 5); fill(c, '#fff7e3'); c.strokeStyle = INK; c.lineWidth = 2.5; c.stroke(); c.save(); c.translate(k[0] + 10, k[1] + 10); c.rotate(k[2] * PI / 2); poly(c, [0, -6, 6, 4, -6, 4], ORG); c.restore(); }); },
 left: function (c) { wheelArrow(c, 1); }, right: function (c) { wheelArrow(c, -1); },
 gas: function (c) { up(c, 32, 32, 1.25, GRN); }, back: function (c) { turned(c, PI, function () { up(c, 32, 32, 1.25, RED); }); },
@@ -7374,7 +7472,7 @@ function setting() { if (MT.save) MT.save.write(); MT.emit('setting', set()); fa
 function faces() { put(el.mute, set().mute ? 'muted' : 'sound', 38); }
 function layout() {
 var w = root.innerWidth, h = root.innerHeight, big, m = 12, wheel, row, b2, x, s, hs; if (w === W && h === HH && ctl === set().ctl) return false;
-W = w; HH = h; ctl = set().ctl; key = ''; wheel = ctl === 'buttons'; big = Math.min(w, h) >= 560 ? 92 : 76; if (wheel) big = Math.min(big, Math.floor((w - 56) / 4)); H.big = big;
+W = w; HH = h; ctl = set().ctl; key = ''; crowded = null; wheel = ctl === 'buttons'; big = Math.min(w, h) >= 560 ? 92 : 76; if (wheel) big = Math.min(big, Math.floor((w - 56) / 4)); H.big = big;
 function at(n, o, s, ic) { px(el[n], {left: 'auto', right: 'auto', width: s, height: s, bottom: 'auto'}); px(el[n], o); put(el[n], ic || n, Math.round(s * 0.66)); }
 row = wheel && w - 4 * big - 44 >= 292; b2 = wheel && !row ? m + big + 12 : m; x = row ? Math.round(w / 2 - 134) : m; hs = wheel ? 58 : big; s = row ? x + 210 : w - m - hs;
 at('horn', {left: s, bottom: b2}, hs); hornBox = {x: s, y: h - b2 - hs, s: hs};
@@ -7390,14 +7488,16 @@ function radio(kind, pic, fallback, secs) { var s = told(kind), n = MT.jobs && M
 function farOff(n) { var t = MT.game && MT.game.truck, p = n && n.site && n.site.pad; return !!(t && p && MT.dist(t.x, t.y, p.x, p.y) > 12 * MT.T); }
 function repeat() {
 var n = MT.jobs && MT.jobs.now, o = over(n); quiet();
-if (o && o !== tale) speak(o.say); else if (asking(n)) speak((tale && tale.say ? tale.say + ' ' : '') + (n.q.say || n.q.ask) + (n.sayNote ? ' ' + n.sayNote : '')); else if (line) speak(line.say);
+if (o && o !== tale) speak(o.say); else if (asking(n)) tell((tale && tale.say ? tale.say + ' ' : '') + (n.q.say || n.q.ask) + (n.sayNote ? ' ' + n.sayNote : '')); else if (line || rest(n)) speak((line || rest(n)).say);
 }
 function over(n) { return !asking(n) ? null : line && line.over ? line : tale || joke; }
+var OUT = {text: "Load's on. Follow the arrow!", say: "Load's on. Follow the arrow!", pic: 'crate'};
+function rest(n) { return n && (n.phase === 'load' || n.phase === 'go') ? OUT : null; }
 function asking(n) { return !!(n && n.q && (n.phase === 'ask' || n.phase === 'slide')); }
 var WIDE = {items: 1.9, row: 2.6, dots: 1, num: 1, coin: 1, cash: 2.1, shape: 1, solid: 1, cut: 1.2, tens: 1.9, bar: 1.9, clock: 1, line: 3, list: 1.9, fbar: 2.6};
 function strip(share) {   // share: how much of the height the picture gets on an upright phone
-var n = MT.jobs && MT.jobs.now, o = over(n), q = asking(n) && !o, k, l = q ? null : o || line, base = W >= 900 && HH >= 560;
-k = q ? 'q' + n.stop + n.q.ask + '|' + (n.note || '') + '|' + (n.q.mode === 'load' ? n.loaded : '') + (MT.say ? MT.say.ok : '') : l ? 'l' + l.text + (n ? 1 : 0) : n ? 'n' + n.title + n.stop : '';
+var n = MT.jobs && MT.jobs.now, o = over(n), q = asking(n) && !o, k, l = q ? null : o || line || rest(n), base = W >= 900 && HH >= 560;
+k = q ? 'q' + n.stop + n.q.ask + '|' + (n.note || '') + '|' + (n.q.mode === 'load' ? n.loaded : '') + (MT.say ? MT.say.ok : '') : l ? 'l' + l.text + (n ? 1 : 0) + (l.pay || '') : '';
 if (k === key) return; key = k;
 if (!k) { show(el.strip, false); if (MT.draw) MT.draw.top = 44; stripBox = null; return; }
 show(el.strip, true);
@@ -7408,14 +7508,16 @@ show(el.again, voice && !!sayIt); sideW = (voice && sayIt || q ? bs + 8 : 4) + (
 empty(el.pic); tall = stack || maxH - 8;
 if (q && n.q.mode === 'load') { d = Math.min(tall, base ? 92 : 72); picW = d + 18; c = make('div', 'tally', el.pic); px(c, {left: 6, width: d + 6}); if (stack) px(c, {top: Math.round(stack * 0.08), marginTop: 0, bottom: 'auto'}), c.style.transform = 'none'; c.appendChild(H.icon('crate', Math.round(d * 0.5))); make('div', '', c, String(n.loaded)).style.cssText = 'font-size:' + Math.round(d * 0.46) + 'px;line-height:1'; }
 if (q && n.q.show && MT.pics && MT.pics.canvas) {
-s = WIDE[n.q.show.p] || 1.5; d = tall; if (MT.say && MT.say.ok === false) s *= 1.25;
+s = stack && n.q.show.p === 'list' ? 4 : WIDE[n.q.show.p] || 1.5; d = tall; if (MT.say && MT.say.ok === false) s *= 1.25;
 c = Math.min(d * s, (w - sideW - picW) * (stack ? 0.96 : n.spoken ? 0.62 : 0.5)); try { i = MT.pics.canvas(n.q.show, Math.floor(c), Math.floor(d)); } catch (e) { i = null; }
 if (i) { px(i, {position: 'absolute', left: picW + 4, top: 0}); el.pic.appendChild(i); picW += Math.floor(c) + 6; tall = -1; }
-} else if (!q) { d = Math.min(56, maxH - 12); c = H.icon(l ? l.pic : 'radio', d); px(c, {position: 'absolute', left: 8, top: '50%', marginTop: -d / 2}); el.pic.appendChild(c); picW = d + 14; }
+} else if (!q) { d = Math.min(56, maxH - 12); s = l.pay ? 20 : 0; if (s) { d = Math.min(d, maxH - 34); picW = 74; }   // what the job pays, under the cash
+c = H.icon(l.pic, d); px(c, {position: 'absolute', left: s ? Math.round(6 + (68 - d) / 2) : 8, top: '50%', marginTop: -(d + s) / 2}); el.pic.appendChild(c); if (!s) picW = d + 14;
+if (s) { i = make('div', 'pay', el.pic, '+' + MT.fmt.bucks(l.pay)); px(i, {position: 'absolute', left: 6, width: 68, top: '50%', marginTop: (d - s) / 2 - 1, textAlign: 'center', fontSize: 19, lineHeight: 20, fontWeight: 'bold', color: '#1f5a22'}); } }
 px(el.strip, {width: w, height: maxH}); px(el.pic, {left: 0, width: picW}); px(el.words, {left: stack ? 10 : picW + 8, right: stack ? 8 : sideW + 4, top: stack});
 empty(el.inner);
 if (q) { i = make('span', '', el.inner, n.q.ask); if (n.note) make('span', 'hint', el.inner, n.note); }
-else make('span', '', el.inner, l ? l.text : n.title);
+else make('span', '', el.inner, l.text);
 d = maxH - 8 - stack - 4; lo = 11; hi = base ? 32 : Math.min(28, Math.max(18, Math.round(W / 22)));
 while (lo < hi) { s = Math.ceil((lo + hi) / 2); el.inner.style.fontSize = s + 'px'; if (el.inner.offsetHeight <= d && el.words.scrollWidth <= el.words.clientWidth + 1) lo = s; else hi = s - 1; }
 el.inner.style.fontSize = lo + 'px'; H.font = lo;
@@ -7423,7 +7525,7 @@ if (q && n.note && lo < 14) {   // hint letters are never under 14: first the pi
 if (stack > 54) { key = ''; strip((share || 0.42) - 0.06); return; }
 el.inner.lastChild.style.fontSize = '14px'; for (s = lo; s > 10 && el.inner.offsetHeight > d; s--) i.style.fontSize = (s - 1) + 'px';
 }
-h = tall < 0 || stack ? Math.min(maxH, stack ? stack + el.inner.offsetHeight + 18 : maxH) : Math.min(maxH, Math.max(el.inner.offsetHeight + 18, sideW > 4 ? bs + (q ? 28 : 12) : 0, q && n.q.mode === 'load' ? (base ? 100 : 80) : 0));
+h = tall < 0 || stack ? Math.min(maxH, stack ? stack + el.inner.offsetHeight + 18 : maxH) : Math.min(maxH, Math.max(el.inner.offsetHeight + 18, sideW > 4 ? bs + (q ? 28 : 12) : 0, q && n.q.mode === 'load' ? (base ? 100 : 80) : 0, !q && l.pay ? 82 : 0));
 px(el.strip, {height: h}); px(el.inner, {top: q ? Math.round((h - 8 - stack) / 2) : '50%'});
 d = stack ? stack : h - 8 - (q ? 17 : 0); i = Math.min(bs, d - 2); px(el.again, {width: bs, height: i, right: 3, top: Math.max(1, Math.round((d - i) / 2))}); put(el.again, 'again', i - 12);
 empty(el.dots); show(el.dots, q);
@@ -7455,10 +7557,10 @@ sel = sel < 0 ? (d < 0 ? list.length - 1 : 0) : (sel + d + list.length) % list.l
 for (i = 0; i < list.length; i++) list[i].style.outline = i === sel ? '6px solid ' + ORG : '';
 }
 function settings(on) {
-var p = el.panel, i, w, s = set(), t, was = H.open; H.open = on; show(p, on); if (!on) { layout(); return; }
-MT.input.clear(); H.release(); empty(p); list = []; if (!was) sel = -1; t = make('div', 'title', p); t.style.height = '4px'; w = MT.clamp((Math.min(W, 900) - 90) / (W > HH ? 4 : 2), 104, 170);
-function one(name, text, on2, f, cls) { var b = make('button', 'card' + (on2 ? ' pick' : '') + (cls || ''), p), h = Math.round(w * 1.12); px(b, {width: w, height: h, fontSize: 15, lineHeight: 18}); b.appendChild(H.icon(name, Math.round(w * 0.66))); b.appendChild(doc.createTextNode(text)); H.tap(b, f); if (list.length === sel) b.style.outline = '6px solid ' + ORG; list.push(b); }
-one('finger', 'Drive with a finger', s.ctl !== 'buttons', function () { s.ctl = 'aim'; setting(); settings(true); });
+var p = el.panel, i, w, s = set(), t, was = H.open, big = MT.clamp(HH / 700, 1, 1.6); H.open = on; show(p, on); if (!on) { layout(); return; }
+MT.input.clear(); H.release(); empty(p); list = []; if (!was) sel = -1; t = make('div', 'title', p); t.style.height = '4px'; w = MT.clamp((Math.min(W, 900 * big) - 90) / (W > HH ? 4 : 2), 104, 170 * big);
+function one(name, text, on2, f, cls) { var b = make('button', 'card' + (on2 ? ' pick' : '') + (cls || ''), p), h = Math.round(w * 1.12); px(b, {width: w, height: h, fontSize: Math.round(15 * big), lineHeight: Math.round(18 * big)}); b.appendChild(H.icon(name, Math.round(w * 0.66))); b.appendChild(doc.createTextNode(text)); H.tap(b, f); if (list.length === sel) b.style.outline = '6px solid ' + ORG; list.push(b); }
+one('finger', touchy() ? 'Drive with a finger' : 'Drive with the mouse', s.ctl !== 'buttons', function () { s.ctl = 'aim'; setting(); settings(true); });
 one('buttons', 'Drive with buttons', s.ctl === 'buttons', function () { s.ctl = 'buttons'; setting(); settings(true); });
 one('read', 'Read to me', s.read, function () { s.read = !s.read; setting(); settings(true); });
 if (MT.grownups && MT.grownups.open) one('grownup', 'Grown-ups', false, function () { settings(false); MT.grownups.open(); });
@@ -7467,7 +7569,8 @@ make('div', '', p); i = make('button', 'card go', p); i.setAttribute('aria-label
 H.close = function () { if (H.open) settings(false); };
 H.hold = function (on) { show(el.wait, on); };
 H.notSaving = function (on) { show(el.note, on); };
-function pop(text) { var p = make('div', 'pop', box, text); if (stripBox) p.style.top = (48 + stripBox.h) + 'px'; setTimeout(function () { if (p.parentNode) p.parentNode.removeChild(p); }, 1800); }
+function pop(text) { var p = make('div', 'pop', box, text); if (stripBox) p.style.top = (48 + stripBox.h) + 'px'; setTimeout(function () { if (p.parentNode) p.parentNode.removeChild(p); }, 1800); return p; }
+function payday(cash) { var t = MT.game.truck, q = MT.draw.toScreen(t.x, t.y), p = pop('+' + MT.fmt.bucks(cash)); px(p, {left: MT.clamp(q.x, 90, W - 90) - 90, right: 'auto', width: 180, top: Math.max(stripBox ? 56 + stripBox.h : 56, q.y - 120), textAlign: 'center', fontSize: 56}); }
 function money(dt) {
 var c = data().cash || 0, g = null, k; if (cashShown === null) cashShown = c;
 if (cashShown !== c) { k = (c - cashShown) * Math.min(1, dt * 4); cashShown = Math.abs(c - cashShown) < 2 ? c : cashShown + (k > 0 ? Math.ceil(k) : Math.floor(k)); }
@@ -7491,35 +7594,38 @@ c = MT.draw.toScreen(t.x, t.y); dx = Math.cos(arrowA); dy = Math.sin(arrowA); c.
 k = Math.min(dx > 0.001 ? (W - m - c.x) / dx : dx < -0.001 ? (m - c.x) / dx : 1e9, dy > 0.001 ? (low - c.y) / dy : dy < -0.001 ? (top - c.y) / dy : 1e9);
 show(el.arrow, true); move(el.arrow, c.x + dx * (k + bob - 6), c.y + dy * (k + bob - 6), arrowA);
 }
-var steps = null;   // how many tiles of driving from each tile to the nearest pad, doors shut and no deep mud: worked out once
+var crowded = false, rig = null, maps = {}, steps = null;   // how many tiles of driving from each tile to the nearest pad (or the garage), doors shut and no deep mud: worked out once
+function ends() { return way === 'garage' ? [MT.map.places.garage] : MT.map.boards; }
 function flood() {
-var M = MT.map, w = M.W, h = M.H, q = [], i, k, x, y, z, D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], shut = {}, l, d;
+var M = MT.map, w = M.W, h = M.H, q = [], to = ends(), i, k, x, y, z, D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], shut = {}, l, d;
 for (i = 0; i < M.sites.length; i++) { l = [M.sites[i].gate]; for (k = 0; k < M.sites[i].bays.length; k++) l.push(M.sites[i].bays[k].door); for (k = 0; k < l.length; k++) if ((d = l[k])) for (y = Math.floor(d.y / MT.T); y < (d.y + d.h) / MT.T; y++) for (x = Math.floor(d.x / MT.T); x < (d.x + d.w) / MT.T; x++) shut[y * w + x] = 1; }
 for (i = 0; i < M.props.length; i++) if (M.props[i].solid) shut[Math.floor(M.props[i].y / MT.T) * w + Math.floor(M.props[i].x / MT.T)] = 1;
-steps = []; for (i = 0; i < w * h; i++) steps.push(-1);
-for (i = 0; i < M.boards.length; i++) { k = Math.floor(M.boards[i].y / MT.T) * w + Math.floor(M.boards[i].x / MT.T); steps[k] = 0; q.push(k); }
+steps = maps[way] = []; for (i = 0; i < w * h; i++) steps.push(-1);
+for (i = 0; i < to.length; i++) { k = Math.floor(to[i].y / MT.T) * w + Math.floor(to[i].x / MT.T); steps[k] = 0; q.push(k); }
 for (z = 0; z < q.length; z++) for (i = 0; i < 4; i++) { x = q[z] % w + D4[i][0]; y = Math.floor(q[z] / w) + D4[i][1]; k = y * w + x; if (x < 0 || y < 0 || x >= w || y >= h || steps[k] >= 0 || shut[k] || M.tileBlocked(x, y) || /[Mh]/.test(M.tile(x, y))) continue; steps[k] = steps[q[z]] + 1; q.push(k); }
 }
 function padWay(t) {   // {x, y} a few tiles along the way there, end = the pad itself
-var M = MT.map, w = M.W, b = null, i, k, n, x, y, j, g, best; if (!steps) flood();
+var M = MT.map, w = M.W, b = null, i, k, n, x, y, j, g, best, to = ends(); steps = maps[way]; if (!steps) flood();
 x = Math.floor(t.x / MT.T); y = Math.floor(t.y / MT.T); k = y * w + x;
 for (i = 0; i < 9 && steps[k] < 0; i++) k = (y + i % 3 - 1) * w + x + Math.floor(i / 3) - 1;   // hugging a wall: start beside it
-if (!(steps[k] >= 0)) { for (i = 0; i < M.boards.length; i++) if (!b || MT.dist(t.x, t.y, M.boards[i].x, M.boards[i].y) < MT.dist(t.x, t.y, b.x, b.y)) b = M.boards[i]; return {x: b.x, y: b.y, end: b}; }
+if (!(steps[k] >= 0)) { for (i = 0; i < to.length; i++) if (!b || MT.dist(t.x, t.y, to[i].x, to[i].y) < MT.dist(t.x, t.y, b.x, b.y)) b = to[i]; return {x: b.x, y: b.y, end: b}; }
 g = k; for (j = 0, n = k; steps[n] > 0; j++) {
 best = n; [1, -1, w, -w].forEach(function (d) { if (steps[n + d] >= 0 && steps[n + d] < steps[best]) best = n + d; }); if (best === n) break; n = best;
 x = mid(n % w); y = mid(Math.floor(n / w)); if (MT.dist(t.x, t.y, x, y) < 8 * MT.T && (j < 2 || open(t.x, t.y, x, y))) g = n;
 }
-x = mid(n % w); y = mid(Math.floor(n / w)); for (i = 0; i < M.boards.length; i++) if (!b || MT.dist(x, y, M.boards[i].x, M.boards[i].y) < MT.dist(x, y, b.x, b.y)) b = M.boards[i];
+x = mid(n % w); y = mid(Math.floor(n / w)); for (i = 0; i < to.length; i++) if (!b || MT.dist(x, y, to[i].x, to[i].y) < MT.dist(x, y, b.x, b.y)) b = to[i];
 return g === n ? {x: b.x, y: b.y, end: b} : {x: mid(g % w), y: mid(Math.floor(g / w)), end: b};
 }
 function mid(i) { return (i + 0.5) * MT.T; }
 function open(ax, ay, bx, by) { var n = Math.ceil(MT.dist(ax, ay, bx, by) / 24), i; for (i = 2; i <= n; i++) if (steps[Math.floor((ay + (by - ay) * i / n) / MT.T) * MT.map.W + Math.floor((ax + (bx - ax) * i / n) / MT.T)] < 0) return false; return true; }
-H.pads = function (secs) { seek = secs || 15; };
+function point(to, secs) { seek = secs; seekA = null; if (way === to) return; way = to; if (el.padPic) put(el.padPic, to === 'garage' ? 'wrench' : 'job', 60); }
+H.pads = function (secs) { point('job', secs || 15); };
 function clipboard(t, dt) {
 var d = data(), n = MT.jobs && MT.jobs.now, g, p, a, dx, dy, k, m = 52, top = (stripBox ? 44 + stripBox.h : 44) + 50, low = HH - (foot || H.big + 12) - 28, bob;
 if (n || !MT.jobs || !MT.map) { show(el.pad, false); seekA = null; idle = 0; if (n && n.phase !== 'done' && n.phase !== 'go') seek = 0; return; }
 if (MT.game.paused) return;
-if (!d.jobs && idle < 12 && !(seek > 0)) { idle += dt; if (idle >= 12) { seek = 15; if (young()) { H.line(WANT, WANT, 6, 'job'); aloud(true, WANT); } } }
+if ((!d.jobs || little() && !visited) && idle < 12 && !(seek > 0)) { idle += dt; if (idle >= 12) { point('job', 15); visited = true; if (!d.jobs && young()) { H.line(WANT, WANT, 6, 'job'); aloud(true, WANT); } } }
+if (seek > 0 && way === 'garage' && !wants()) seek = 0;      // bought
 if (seek > 0) { seek -= dt; g = padWay(t); if (MT.dist(t.x, t.y, g.end.x, g.end.y) < g.end.r) seek = 0; }
 if (!(seek > 0)) { show(el.pad, false); seekA = null; return; }
 p = MT.draw.toScreen(g.end.x, g.end.y); show(el.pad, true); bob = Math.sin(MT.game.t * 6) * 6;
@@ -7527,18 +7633,25 @@ if (p.x > m && p.x < W - m && p.y > top + 60 && p.y < low) { seekA = null; move(
 a = Math.atan2(g.y - t.y, g.x - t.x); seekA = seekA === null ? a : MT.angle(seekA + MT.angle(a - seekA) * 0.18); dx = Math.cos(seekA); dy = Math.sin(seekA);
 p = MT.draw.toScreen(t.x, t.y); p.x = MT.clamp(p.x, m, W - m); p.y = MT.clamp(p.y, top, low);
 k = Math.min(dx > 0.001 ? (W - m - p.x) / dx : dx < -0.001 ? (m - p.x) / dx : 1e9, dy > 0.001 ? (low - p.y) / dy : dy < -0.001 ? (top - p.y) / dy : 1e9);
-k = Math.max(0, k - 44 + bob); move(el.pad, p.x + dx * k, p.y + dy * k); move(el.padArrow, dx * 50, dy * 50, seekA);
+k = Math.max(95, k - 44 + bob); move(el.pad, p.x + dx * k, p.y + dy * k); move(el.padArrow, dx * 50, dy * 50, seekA);
 }
 var WANT = 'Want a job? Park on the gold circle!';
+function crowd(n) {
+var c = asking(n) && W > HH && !(W >= 900 && HH >= 560); if (c === crowded) return; crowded = c;
+show(el.mute, !c); show(el.gear, !c); if (ctl !== 'buttons') px(el.drop, {left: c ? 12 : 152});
+}
 function horn() {
 var n = MT.jobs && MT.jobs.now, i, b, p, q, h = hornBox, hide = false;
 if (asking(n) && n.site && MT.draw.toScreen) for (i = 0; i < n.site.bays.length; i++) { if (n.q.mode === 'load' ? i !== n.go : i >= n.q.choices.length) continue; b = n.site.bays[i].sign; p = MT.draw.toScreen(b.x, b.y); q = MT.draw.toScreen(b.x + b.w, b.y + b.h); if (q.x > h.x && p.x < h.x + h.s && q.y > h.y && p.y < h.y + h.s) hide = true; }
 i = hide ? '0.35' : ''; if (el.horn.style.opacity !== i) el.horn.style.opacity = i;
 }
-function begun(t) {   // reaching the yard ends the tale
-var n = MT.jobs && MT.jobs.now, y = n && n.site && n.site.yard; if (!tale) return;
-if (!asking(n) || y && t.x > y.x && t.x < y.x + y.w && t.y > y.y && t.y < y.y + y.h) tale = null;
+function begun(t) {   // reaching the yard ends the tale; the first time at a stop, the ask is said again if it was a while ago
+var n = MT.jobs && MT.jobs.now, y = n && n.site && n.site.yard, there = !!y && t.x > y.x && t.x < y.x + y.w && t.y > y.y && t.y < y.y + y.h;
+if (!asking(n) || there) tale = null;
+if (!there || came || n.phase !== 'ask') return;
+came = true; if (hush > 6 && reads(n.spoken)) tell((n.q.say || n.q.ask) + (n.sayNote ? ' ' + n.sayNote : ''));
 }
+function tell(text) { hush = -text.length / 13; speak(text); }
 function finger(t) {
 var p; if (lastX === null) { lastX = t.x; lastY = t.y; } if (moved < 90) { moved += Math.min(20, MT.dist(t.x, t.y, lastX, lastY)); lastX = t.x; lastY = t.y; }
 p = moved < 90 && !H.placing && !H.open && set().ctl !== 'buttons' && MT.game.state === 'drive'; show(el.finger, p); if (!p) return;
@@ -7548,24 +7661,36 @@ H.update = function (dt) {
 var g = MT.game, n = MT.jobs && MT.jobs.now; if (!box || !g) return; layout();
 if (H.placing && !H.asleep()) steer(); else if (H.open && !H.asleep()) steer(H.close);
 if (!g.paused) {
+hush += dt; if (hush > 0 && root.speechSynthesis && root.speechSynthesis.speaking) hush = 0;
+if (many) { if (many !== n) many = null; else if (n.phase === 'ask') { many = null; H.line(MANY, MANY, 4, 'crate', true); } }
 if (line) { line.t -= dt; if (line.t <= 0) { line = null; if (next) { line = next; next = null; aloud(young(), line.say); } } }
 if (tale && !(line && line.over)) { tale.t -= dt; if (tale.t <= 0) tale = null; }
 if (joke) { joke.t -= dt; if (joke.t <= 0 || joke.n !== n) joke = null; }
 if (armed > 0) armed -= dt;
 }
-if (!n || n.phase === 'done') armed = 0; show(el.drop, !!n && n.phase !== 'done'); show(el.tip, armed > 0);
-if (g.truck) begun(g.truck); money(dt); strip(); if (g.truck && MT.draw) { arrow(g.truck); clipboard(g.truck, dt); finger(g.truck); horn(); }
+crowd(n); if (!n || n.phase === 'done') armed = 0; show(el.drop, !!n && n.phase !== 'done'); show(el.tip, armed > 0);
+if (g.truck) begun(g.truck); money(dt); show(el.money, g.state !== 'garage'); strip(); if (g.truck && MT.draw) { arrow(g.truck); clipboard(g.truck, dt); finger(g.truck); horn(); }
 };
-MT.on('job:start', function (e) { line = next = joke = null; seek = 0; start = e.say || e.text || ''; tale = e.text ? {text: (e.who ? e.who + ': ' : '') + e.text, say: start, t: 2.5, pic: 'radio'} : null; });
-MT.on('job:ask', function (e) { line = next = joke = null; quiet(); aloud(e.spoken, (start ? start + ' ' : '') + (e.q.say || e.q.ask)); start = ''; });
-MT.on('job:fresh', function (e) { var n = MT.jobs.now, q = e.q || n && n.q; if (!q) return; quiet(); aloud(e.spoken || n && n.spoken, (n && n.sayNote ? n.sayNote + ' ' : '') + (q.say || q.ask)); });
-MT.on('press', function (e) { if (tale && stripBox && e.y > 44 && e.y < 44 + stripBox.h && tale.t < 2.2) tale = null; });
-MT.on('job:bay', function (e) { if (e.name) aloud(e.spoken, e.name); });
-MT.on('job:count', function (e) { if (e.n > 0 && reads(e.spoken)) { quiet(); speak(String(e.n)); } });
-MT.on('job:right', function () { var n = MT.jobs.now, s = told('right'); H.line(s.text || 'Load her up!', s.say, 4, 'crate'); quiet(); aloud(n && n.spoken, s.say || s.text); });
-MT.on('job:wrong', function (e) { var s = told('wrong'), n = MT.jobs.now; tale = null; joke = n && n.band >= 2 && s.text ? {text: s.text, say: s.say, t: 1.5, pic: 'splat', n: n} : null; quiet(); aloud(e.spoken, (s.say || s.text) + ' ' + (e.say || e.hint || '')); });
-MT.on('job:paid', function (e) { pop('+' + MT.fmt.bucks(e.cash)); H.line(e.text || 'Paid!', e.say, 6, 'cash'); quiet(); aloud(e.spoken, e.say || e.text); seek = 15; if (tiresNow(e)) { e = told('ready'); if (e.text) next = {text: e.text, say: e.say || e.text, t: 6, pic: 'radio'}; } });
-function tiresNow(e) { var d = data(), t = MT.catalog && MT.catalog.item('tires'); return !!(t && d.cash >= t.cash && d.cash - e.cash < t.cash && !MT.catalog.owned(d, 'tires') && !MT.catalog.spec(d).mud); }
+MT.on('job:start', function (e) { line = next = joke = null; owed = way === 'garage' && seek > 0; seek = 0; start = e.say || e.text || ''; tale = e.text ? {text: (e.who ? e.who + ': ' : '') + e.text, say: start, t: e.order ? 3.2 : 2.5, pic: e.pay ? 'cash' : 'radio', pay: e.pay} : null; if (tale) tale.tap = tale.t - 0.3; });
+MT.on('job:ask', function (e) { line = next = joke = null; came = false; quiet(); if (reads(e.spoken)) tell((start ? start + ' ' : '') + (e.q.say || e.q.ask)); start = ''; });
+MT.on('job:fresh', function (e) { var n = MT.jobs.now, q = e.q || n && n.q; if (!q) return; quiet(); if (reads(e.spoken || n && n.spoken)) tell((n && n.sayNote ? n.sayNote + ' ' : '') + (q.say || q.ask)); });
+MT.on('press', function (e) { if (tale && stripBox && e.y > 44 && e.y < 44 + stripBox.h && tale.t < tale.tap) tale = null; });
+var TIP = 'That circle takes one crate off.', MANY = 'Too many? Drive on the red circle.';
+function firstTime(k) { var d = data(), s = d.seen || (d.seen = {}); if (s[k]) return false; s[k] = 1; if (MT.save && MT.save.touch) MT.save.touch(); return true; }
+MT.on('job:count', function (e) {
+var s = e.n > 0 ? String(e.n) : ''; if (e.tip && firstTime('tip')) { s += (s ? '. ' : '') + TIP; H.line(TIP, TIP, 4, 'crate', true); }
+if (s && reads(e.spoken)) { quiet(); speak(s); }
+});
+function named(i) { var n = MT.jobs.now, c = n && n.q && n.q.mode === 'pick' && n.q.choices[i], s = c && c.name; return s ? s.charAt(0).toUpperCase() + s.slice(1) + '. ' : ''; }
+MT.on('job:right', function (e) { var n = MT.jobs.now, s = told('right'); H.line(s.text || 'Load her up!', s.say, 4, 'crate'); quiet(); aloud(n && n.spoken, named(e.i) + (s.say || s.text)); });
+MT.on('job:wrong', function (e) { var s = told('wrong'), n = MT.jobs.now; tale = null; joke = n && n.band >= 2 && s.text ? {text: s.text, say: s.say, t: 1.5, pic: 'splat', n: n} : null; many = e.over && firstTime('many') ? n : null; quiet(); aloud(e.spoken, named(e.i) + (s.say || s.text) + ' ' + (e.say || e.hint || '') + (many ? ' ' + MANY : '')); });
+MT.on('job:paid', function (e) { payday(e.cash);
+var paid = {text: e.text || 'Paid!', say: e.say || e.text || 'Paid!', t: 6, pic: 'cash'}, r = tiresNow(e) || owed && wants() ? told('ready') : null; owed = false; quiet();
+if (r && r.text) { H.line(r.text, r.say, 6, 'wrench'); next = paid; aloud(e.spoken || young(), r.say || r.text); point('garage', 15); }      // enough for mud tires: that first, and the way to the garage
+else { line = paid; aloud(e.spoken, paid.say); point('job', 15); }
+});
+function wants() { var d = data(), t = MT.catalog && MT.catalog.item('tires'); return !!(t && d.cash >= t.cash && !MT.catalog.owned(d, 'tires') && !MT.catalog.spec(d).mud); }
+function tiresNow(e) { return wants() && data().cash - e.cash < MT.catalog.item('tires').cash; }
 MT.on('job:drop', function () { var s = 'No trouble. Another job any time!', n = lastSeen; lastSeen = null; tale = joke = null; H.line(s, s, 3, 'radio'); aloud(n && n.spoken || young(), s); });
 MT.on('bog', function (e) { if (e.kind === 'hill') radio('hill', 'bogged', 'Too steep! The garage has a low gear.', 6); else radio('bog', 'bogged', 'Too deep for these tires. The garage has mud tires.', 7); });
 MT.on('wash', function () { radio('wash', 'splat', 'Squeaky clean!', 3); });
@@ -7573,8 +7698,9 @@ MT.on('nut', function (e) { radio('nut', 'nut', 'A golden lug nut!', 4); pop(e.n
 MT.on('crossed', function () { radio('crossed', 'radio', 'You crossed the Big Bog!', 6); });
 MT.on('top', function () { radio('top', 'radio', 'Top of the hill!', 6); });
 MT.on('pen', function () { radio('pen', 'radio', 'Big Stomp! 30 jobs and $6,000.', 6); });
-MT.on('garage:close', function (e) { var s = e && e.poor && !(MT.jobs && MT.jobs.now) ? told('earn') : null; if (s && s.text) { H.line(s.text, s.say, 6, 'spot'); aloud(young(), s.say || s.text); } });   // short of cash: point at the jobs
-MT.on('buy', function () { var s = told('buy'); H.line(s.text || 'Bolted on. Go try it!', s.say, 4, 'radio'); });   // the garage does the talking
+MT.on('garage:close', function (e) { var s = e && e.poor && !(MT.jobs && MT.jobs.now) ? told('earn') : null; if (s && s.text) { H.line(s.text, s.say, 6, 'job'); aloud(young(), s.say || s.text); } });   // short of cash: point at the jobs
+MT.on('garage:close', function () { var i = rig; rig = null; if (!i) return; i = i.name + (i.id === 'stomp' ? ' is yours. Go flatten something!' : ' is yours. Go get it muddy!'); H.line(i, i, 5, 'radio'); aloud(young(), i); });
+MT.on('buy', function (e) { if (e.item && e.item.kind === 'truck') { rig = e.item; return; } var s = told('buy'); H.line(s.text || 'Bolted on. Go try it!', s.say, 4, 'radio'); });   // the garage does the talking
 MT.on('gold', function (e) { if (e.item === 'cash') pop('+' + MT.fmt.bucks(e.coins * 100)); slow = 0; });
 })(typeof window !== 'undefined' ? window : global);
 </script>
@@ -7642,6 +7768,7 @@ function guest() { try { return !!(hub() && hub().guest()); } catch (e) { return
 function who() { var s = session(); return guest() ? 'Guest' : s && s.id && s.name ? s.name : ''; }
 function signedIn() { var s = session(); return !!(s && s.id); }
 function noPin() { var s = session(), l = null, i; if (!s || !s.id) return false; try { l = hub().last(); } catch (e) { } l = l && l.people || []; for (i = 0; i < l.length; i++) if (l[i].id === s.id) return !l[i].hasPin; return !s.pin; }
+function maySet() { return mayReset() || !data().place; }   // the starting point and Easier, Harder: the same rule, but somebody has to be able to pick the first one
 function mayReset() { return byPin || !signedIn(); }   // a kid can multiply too, and it wipes the game on every tablet
 function kid() { return who() && !guest() ? who() : 'your kid'; }
 function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -7663,10 +7790,10 @@ if (!o.sum[0] && a.went) { t = []; for (i = 0; i < l.length; i++) t = t.concat(c
 return o;
 }
 function summary(ps) {
-var d = data(), good = [], slow = [], i, g = d.gold || {}, t = new Date(), day, used, s; for (i = 0; i < ps.length; i++) if (ps[i].at && ps[i].at.open && !ps[i].at.done) { if (ps[i].go.c === 'good') good.push(ps[i].name); if (ps[i].go.c === 'slow') slow.push(ps[i].name); }
+var d = data(), good = [], slow = [], down = [], b0 = d.place === 'PK' || d.place === 'K' ? 0 : +d.place || 0, i, g = d.gold || {}, t = new Date(), day, used, s; for (i = 0; i < ps.length; i++) if (ps[i].at && ps[i].at.open && !ps[i].at.done) { if (ps[i].go.c === 'good') good.push(ps[i].name); if (ps[i].go.c === 'slow') slow.push(ps[i].name); if (ps[i].at.band < b0 && ps[i].at.went < 0) down.push(ps[i].name); }
 day = t.getFullYear() + '-' + (t.getMonth() < 9 ? '0' : '') + (t.getMonth() + 1) + '-' + (t.getDate() < 10 ? '0' : '') + t.getDate(); used = g.day === day ? g.n || 0 : 0;
 s = [(d.jobs || 0) + (d.jobs === 1 ? ' job done. ' : ' jobs done. ') + (signedIn() ? 'Gold used today: ' + used + ' of ' + (MT.save.GOLD_DAY || 5) + '.' : 'Gold is off: nobody is signed in.'), ''];
-s[1] = !d.place ? 'Pick a starting point, or close this and let them pick a truck.' : (good.length ? 'Going well: ' + good.join(', ') + '. ' : '') + (slow.length ? 'Having a harder time: ' + slow.join(', ') + '.' : ''); if (!s[1]) s[1] = 'Too soon to say how it\'s going. Look again after a few jobs.'; return s;
+s[1] = !d.place ? 'Pick a starting point, or close this and let them pick a truck.' : (good.length ? 'Going well: ' + good.join(', ') + '. ' : '') + (slow.length ? 'Having a harder time: ' + slow.join(', ') + '. ' : '') + (down.length ? 'Moved to easier jobs: ' + down.join(', ') + '.' : ''); if (!s[1]) s[1] = 'Too soon to say how it\'s going. Look again after a few jobs.'; return s;
 }
 U.open = function () {
 if (U.isOpen || !root.document || !root.document.body || gate()) return; doc = root.document;
@@ -7753,9 +7880,9 @@ if (!order && ready) { order = ps.slice().sort(function (a, c) { return rank(a) 
 if (ready) ps.sort(function (a, c) { return order.indexOf(a.k) - order.indexOf(c.k); });
 s = summary(ps); r = el('div', 'mgu-sum', body); el('b', '', r, s[0] + ' '); r.appendChild(doc.createTextNode(s[1] + (guest() ? ' Guest games aren\'t kept.' : '')));
 if (noPin()) el('div', 'mgu-nopin', body, 'No PIN for ' + kid() + ': anyone on this tablet can use their gold.').setAttribute('data-id', 'nopin');
-by = {kid: d.skills && d.skills.low ? 'from their truck, eased to ' + (d.skills.from ? 'grade ' + d.skills.from : 'Pre-K') : 'from the truck they picked', hub: 'from the Family Hub', grownup: 'picked by a grown-up'}[d.by];
+by = {kid: d.skills && d.skills.low ? 'from their truck, eased to ' + (d.skills.from ? 'grade ' + d.skills.from : 'Pre-K') : 'from the truck they picked', hub: 'from the Family Hub' + (d.skills && d.skills.low ? ', eased to ' + (d.skills.from ? 'grade ' + d.skills.from : 'Pre-K') : ''), grownup: 'picked by a grown-up'}[d.by];
 r = el('div', 'mgu-line mgu-start', body); b = el('div', 'mgu-lab', r); el('b', '', b, 'Starting point (grade)'); el('small', '', b, d.place ? by || '' : 'not picked yet');
-PLACES.forEach(function (p) { button(r, p[1], function () { choose(p); }, d.place === p[0] ? 'on' : '', 'place-' + p[0]); });
+PLACES.forEach(function (p) { button(r, p[1], function () { choose(p); }, d.place === p[0] ? 'on' : '', 'place-' + p[0]).disabled = !maySet(); });
 past = [];
 for (i = 0; i < ps.length; i++) if (ps[i].at && ps[i].at.done) past.push(ps[i].name); else row(ps[i]);
 if (past.length) { b = el('div', 'mgu-row far mgu-past', body); b.setAttribute('data-id', 'past'); el('b', '', b, past.join(', ')); b.appendChild(doc.createTextNode(': too easy by now, so ' + (past.length > 1 ? 'they don\'t' : 'it doesn\'t') + ' come up')); }
@@ -7765,7 +7892,7 @@ if (!set.read) el('small', '', b, 'always on for K and 1 jobs');
 b = button(r, 'Drive with: ' + (set.ctl === 'buttons' ? 'buttons' : 'a finger'), function () { set.ctl = set.ctl === 'buttons' ? 'aim' : 'buttons'; store(); MT.emit('setting', set); screen(); }, '', 'ctl'); el('small', '', b, 'tap to switch');
 voice(button(r, '', hear, '', 'voice'));
 if (mayReset()) button(r, 'Start the game over', over1, 'mgu-red', 'reset');
-s = el('div', 'mgu-foot', body); el('b', '', s, 'What this can\'t tell you: '); s.appendChild(doc.createTextNode('who drove, who helped, why a try missed, or if they guessed by the look of the signs. It isn\'t a report card. "First try" counts every job since the game was started. The game moves each part up and down by itself. Tap a part for the Texas standard.' + (mayReset() ? '' : ' Starting the game over needs the internet and your PIN.')));
+s = el('div', 'mgu-foot', body); el('b', '', s, 'What this can\'t tell you: '); s.appendChild(doc.createTextNode('who drove, who helped, why a try missed, or if they guessed by the look of the signs. It isn\'t a report card. "First try" counts every job since the game was started. The game moves each part up and down by itself. Tap a part for the Texas standard.' + (mayReset() ? '' : ' Changing the starting point, Easier, Harder and starting over need the internet and your PIN.')));
 body.scrollTop = top;
 }
 function row(p) {
@@ -7778,10 +7905,10 @@ n = el('span', 'mgu-w', w, cap(t) + ' '); el('small', '', n, p.codes.join('  '))
 g = el('span', 'mgu-g', w); m = el('i', a && !off ? p.go.c : '', g);
 g.appendChild(doc.createTextNode(!a ? 'No jobs for this yet' : a.rest ? 'Resting until the rest catches up' : !a.open ? 'Not started; opens as they go' : p.go.t));
 if (!a) return;
-if (!a.open) { if (a.rungs > 1) button(r, small() ? 'Start' : 'Start it now', function () { var s = data().skills; if (MT.nudge.move(s, p.k, 1)) MT.nudge.move(s, p.k, -1); else { MT.nudge.move(s, p.k, -1); MT.nudge.move(s, p.k, 1); } moved(p, 'started: '); }, 'mgu-m mgu-open', 'start'); return; }
-button(r, 'Easier', function () { step(p, -1); }, 'mgu-m', 'easier').disabled = a.rung <= 0; button(r, 'Harder', function () { step(p, 1); }, 'mgu-m', 'harder').disabled = a.rung >= a.rungs - 1;
+if (!a.open) { if (a.rungs > 1) button(r, small() ? 'Start' : 'Start it now', function () { var s = data().skills; if (MT.nudge.move(s, p.k, 1)) MT.nudge.move(s, p.k, -1); else { MT.nudge.move(s, p.k, -1); MT.nudge.move(s, p.k, 1); } moved(p, 'started: '); }, 'mgu-m mgu-open', 'start').disabled = !maySet(); return; }
+button(r, 'Easier', function () { step(p, -1); }, 'mgu-m', 'easier').disabled = a.rung <= 0 || !maySet(); button(r, 'Harder', function () { step(p, 1); }, 'mgu-m', 'harder').disabled = a.rung >= a.rungs - 1 || !maySet();
 }
-function step(p, by) { if (MT.nudge.move(data().skills, p.k, by)) moved(p, (by > 0 ? 'harder' : 'easier') + ' from the next job: '); }
+function step(p, by) { if (maySet() && MT.nudge.move(data().skills, p.k, by)) moved(p, (by > 0 ? 'harder' : 'easier') + ' from the next job: '); }
 function moved(p, how) { store(); screen(); toast(p.name + ' ' + how + part(p.k).place + '.'); }
 function sheet() { if (over) box.removeChild(over); over = el('div', 'mgu-over', box); return over; }
 function shut() { if (over) box.removeChild(over); over = null; }
@@ -7796,6 +7923,7 @@ l = el('p', '', o, 'The quoted words come from the Texas standards (TEKS), in pa
 }
 function stopJob() { if (MT.jobs && MT.jobs.now) MT.jobs.drop(); }
 function choose(p) {
+if (!maySet()) return;
 var d = data(), go = function () { stopJob(); MT.save.setPlace(p[0], 'grownup'); order = null; store(); screen(); if (!MT.save.off) toast('Starting point: ' + (p[0].length > 1 || p[0] === 'K' ? p[1] : 'grade ' + p[1]) + '.'); }, o;
 if (!d.jobs) return go();
 o = sheet(); el('h3', '', o, 'Start ' + kid() + ' at ' + (p[0] === 'PK' || p[0] === 'K' ? p[1] : 'grade ' + p[1]) + '?'); el('p', '', o, 'Every part starts again from there, and a job they\'re in the middle of is put down. Cash, trucks and parts stay.');
@@ -7826,11 +7954,17 @@ Bus: 'pause' / 'resume' {why} when the world stops and goes, 'nut' {i, n, x, y},
 Tests only, on localhost: ?fast=20 runs 20 real steps a frame. */
 (function (root) {
 var MT = root.MT = root.MT || {};
-var G = null, before = 'drive', opened = false, last = 0, drew = -9e9, wait = 0, asked = false, hold = false, STEP = 1 / 60, fast = 1, was = false, specKey = '', specT = 0, frames = 0, look = false, penT = 0;
+var G = null, before = 'drive', opened = false, last = 0, drew = -9e9, wait = 0, asked = false, hold = false, STEP = 1 / 60, fast = 1, was = false, specKey = '', specT = 0, frames = 0, look = false, penT = 0, rig = '', party = false;
 function refit() {   // what the garage did to the truck
 var s, k; if (!MT.catalog || !MT.catalog.spec) return; s = MT.catalog.spec(MT.save.data); k = JSON.stringify(s); if (k !== specKey) { specKey = k; G.truck.spec = s; }
+k = MT.save.data.truck + MT.save.data.paint; if (rig && k !== rig) G.truck.dirt = 0; rig = k;   // a new truck or new paint rolls out clean
 }
 function halt(why) { if (MT.input) MT.input.clear(); if (MT.hud) MT.hud.release(); if (MT.say && MT.say.hush) MT.say.hush(); MT.emit('pause', {why: why}); }
+function left() { var t = G.truck, p = t.firm; if (!p || !opened) return; try { root.sessionStorage.setItem('mudTown.at', JSON.stringify([MT.save.who, Math.round(p.x), Math.round(p.y)])); } catch (e) { return; } }
+function back() {
+var p, t = G.truck; try { p = JSON.parse(root.sessionStorage.getItem('mudTown.at')); } catch (e) { p = null; }
+if (!p || p[0] !== MT.save.who || MT.save.data.job || !MT.save.data.place || !MT.drive.firm(p[1], p[2])) return; t.x = t.px = p[1]; t.y = t.py = p[2];
+}
 function gate() {
 var open = MT.gateOpen();
 if (open && G.state !== 'gate') { before = G.state; G.state = 'gate'; }
@@ -7895,15 +8029,18 @@ G = MT.game = {truck: MT.drive.make(MT.catalog && MT.catalog.spec ? MT.catalog.s
 MT.on('save:hold', function () { hold = true; MT.hud.hold(true); });
 MT.on('save:off', function () { hold = false; MT.hud.hold(false); MT.hud.notSaving(true); });
 MT.on('save:on', function () { MT.hud.notSaving(false); });
+MT.on('job:paid', function (e) { if (MT.fx) MT.fx.burst('confetti', e.x, e.y, 40); });
+MT.on('buy', function (e) { if (e.item && e.item.kind === 'truck') party = true; }); MT.on('garage:close', function () { if (party) { party = false; refit(); if (MT.fx) MT.fx.burst('confetti', G.truck.x, G.truck.y, 60); } });
 MT.on('buy', refit); MT.on('gold', refit); MT.on('bog', function (e) { var k = e.kind === 'hill' ? 'hill' : 'bog'; if (!save.seen[k]) { save.seen[k] = 1; MT.save.touch(); } });
 if (save.place && MT.nudge && save.skills.count === undefined) { m = MT.nudge.start(save.place); for (i in m) save.skills[i] = m[i]; }   // a save with a place but no ladders
 if (MT.jobs) MT.jobs.init(save, Math.random);
 if (MT.garage && MT.garage.init) MT.garage.init(doc.getElementById('hud'));
-MT.draw.init(cv); MT.hud.init(doc.getElementById('hud')); MT.input.init(cv); if (MT.sound && MT.sound.init) MT.sound.init();
+back(); MT.draw.init(cv); MT.hud.init(doc.getElementById('hud')); MT.input.init(cv); if (MT.sound && MT.sound.init) MT.sound.init();
 if (MT.save.off) MT.hud.notSaving(true);
 function bar(e) { var c = String(e.target && e.target.className || ''); if (/fhg-(tag|hub)/.test(c)) MT.save.leave(); }
 doc.addEventListener('touchstart', bar, true); doc.addEventListener('mousedown', bar, true);
-doc.addEventListener('visibilitychange', function () { if (doc.hidden) halt('hidden'); else { was = null; last = 0; MT.save.check(); MT.save.retry(); } });
+doc.addEventListener('visibilitychange', function () { if (doc.hidden) { left(); halt('hidden'); } else { was = null; last = 0; MT.save.check(); MT.save.retry(); } });
+root.addEventListener('pagehide', left);
 root.addEventListener('online', function () { MT.save.retry(); if (opened && !MT.gateOpen()) MT.save.askHub(); });
 if (root.FH && root.FH.gate) root.FH.gate({app: 'Mud Town', corner: 'tl'});
 gate(); setInterval(gate, 200); root.requestAnimationFrame(frame);
