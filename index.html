@@ -984,7 +984,7 @@ while (n-- > 0) { sub(t, input); props(t, input); }
 t.speed = sqrt(t.vx * t.vx + t.vy * t.vy);
 };
 function sub(t, inp) {
-var k = t.k, ch, sf, ca, sa, vf, vl, v, top, cmd = 0, thr = 0, wT = 0, err = 0, e = 0, slip = 0, W, kk, old, d, share, pull, aimA, aimP, dx, dy, s, dn, hand = false, back = false, neat = false, brakeK, hold, tr, vt, spinT, cap;
+var k = t.k, ch, sf, ca, sa, vf, vl, v, top, cmd = 0, thr = 0, wT = 0, err = 0, e = 0, slip = 0, W, kk, old, d, share, pull, aimA, aimP, dx, dy, s, dn, thr0 = 0, hand = false, back = false, neat = false, brakeK, hold, tr, vt, spinT, cap;
 t.t += H; t.bumpT -= H; t.skidT -= H; t.mudT -= H; t.wallT -= H; t.frontT -= H; t.squash = max(0, t.squash - H * 3.2);
 if (t.held || (jobNow() && jobNow().phase === 'slide')) { carried(t); return; }
 if (t.bog) { bogged(t, inp); tail(t); return; }
@@ -1015,8 +1015,8 @@ if (v > 150 && !hand) W = max(2.25 * k.turn, v / 180);
 if (hand) W = 3.5 * k.turn;
 wT = clamp((err - slip * 0.3) * 7, -W, W);
 } else {
-thr = clamp(inp.gas || 0, 0, 1);
-if (inp.brake > 0.05) { thr = 0; if (vf < 14) { cmd = -k.top * 0.4 * inp.brake; back = true; } }
+thr = thr0 = clamp(inp.gas || 0, 0, 1);   // both held: stand still, no backing up
+if (inp.brake > 0.05) { thr = 0; if (vf < 14 && thr0 < 0.3) { cmd = -k.top * 0.4 * inp.brake; back = true; } }
 else cmd = k.top * thr;
 W = min(abs(vf) / 50, max(2.25 * k.turn, abs(vf) / 180));
 if (thr > 0.5 && sf.tr < 0.95) W = max(W, 1.5 * abs(inp.steer || 0));
@@ -1054,7 +1054,7 @@ cap = yardCap(t); vt = min(cmd * t.share, cap);
 brakeK = k.top / 0.54;
 if (!hold) vf -= clamp(vf, -max(brakeK, abs(vf) * 1.6) * H, max(brakeK, abs(vf) * 1.6) * H);
 else if (back) vf += (vf > vt ? -1 : 1) * min(abs(vf - vt), (vf > 0 ? brakeK * 1.1 : k.acc * 1.3) * H);
-else if (inp.brake > 0.05 && aimP <= 0) vf = max(0, vf - brakeK * 1.15 * H);
+else if (inp.brake > 0.05 && aimP <= 0) vf = max(0, vf - brakeK * (hand ? 0.4 : 1.15) * H);
 else if (vf < vt) {
 s = clamp(vf / top, 0, 1);
 d = k.acc * 1.72 * (1 - 0.9 * s * s) * (0.35 + 0.65 * pull) * (t.boost > 0.1 ? 1.5 : 1); if (vf < 0) d += brakeK * tr * (aimP > 0 && t.frontT <= 0 ? 0.15 : 1);
@@ -3668,20 +3668,27 @@ if (MT.map && MT.rng) root.setTimeout(bit, 0);
   // Room kept for the pedals. On a sideways phone they sit in the corners, so at a stop the signs may have it, unless the truck faces down.
   var footAt = 0;
   function footNow(ask, snap, dt, short) { var f = ask && ask.phase !== 'slide' && short ? 0 : D.foot || 0; footAt = snap ? f : footAt + (f - footAt) * (1 - Math.exp(-dt * 6.5)); return footAt; }
+  // Outside the yard and heading away from it, the stop doesn't get the camera: a finger held that way would end up on the truck and stop it.
+  var gone = false;
+  function leaving(tr, y) {
+    var dx = y.x + y.w / 2 - tr.x, dy = y.y + y.h / 2 - tr.y, d = Math.sqrt(dx * dx + dy * dy) || 1, k = (Math.cos(tr.a || 0) * dx + Math.sin(tr.a || 0) * dy) / d;
+    if (tr.x > y.x - 32 && tr.x < y.x + y.w + 32 && tr.y < y.y + y.h + 32) return (gone = false);   // in the yard or in a doorway
+    return (gone = gone ? k < 0.2 : k < -0.05);
+  }
   function camera(tr, dt, ask, snap) {
     var v = D.view, w = D.cssW, h = D.cssH, top = strip(ask), big = w >= 900 && h >= 560, down = Math.sin(tr.a || 0) >= 0.3, foot = footNow(ask, snap, dt, !big && w > h && !down), room = h - top - foot, z = D.baseZoom(w, h), tx, ty, b, low, l, k, m, mx, my;
     tx = (tr.vx || 0) * 0.5; ty = (tr.vy || 0) * 0.5; l = Math.sqrt(tx * tx + ty * ty); if (l > 160) { tx *= 160 / l; ty *= 160 / l; }
     // the look-ahead never pushes the truck out of the middle of a small screen
     tx = clamp(tx, -w / z * 0.22, w / z * 0.22); ty = clamp(ty, -room / z * 0.22, room / z * 0.22);
-    if (ask && ask.phase !== 'slide' && tr.y > ask.site.bays[0].y - 40 && MT.dist(tr.x, tr.y, clamp(tr.x, ask.site.yard.x, ask.site.yard.x + ask.site.yard.w), clamp(tr.y, ask.site.yard.y, ask.site.yard.y + ask.site.yard.h)) < 10 * T) {
-      b = askBox(ask, tr); low = big ? (ask.load ? 0.6 : 0.72) : ask.load && w > h ? 0.38 : 0.45; z = clamp(Math.min(w / b.w, (room - (tr.y > ask.site.yard.y + ask.site.yard.h ? 60 : 0)) / b.h), low, z);
+    if (ask && ask.phase !== 'slide' && tr.y > ask.site.bays[0].y - 40 && !leaving(tr, ask.site.yard) && MT.dist(tr.x, tr.y, clamp(tr.x, ask.site.yard.x, ask.site.yard.x + ask.site.yard.w), clamp(tr.y, ask.site.yard.y, ask.site.yard.y + ask.site.yard.h)) < 10 * T) {
+      b = askBox(ask, tr); low = big ? (ask.load ? 0.6 : tr.y > ask.site.yard.y + ask.site.yard.h + 40 ? 0.58 : 0.72) : ask.load && w > h ? 0.38 : 0.45; z = clamp(Math.min(w / b.w, (room - (tr.y > ask.site.yard.y + ask.site.yard.h ? 60 : 0)) / b.h), low, z);
       tx = b.x + b.w / 2 - tr.x; ty = b.y + b.h / 2 - tr.y;
       mx = Math.max(0, w / z / 2 - 60); my = Math.max(0, room / z / 2 - 60); b = ask.site.yard;
       // facing down: glass left under the truck to steer with, and more in the corner where the horn sits. Facing the doors: the signs come first
       low = !down ? my : Math.max(0, room / z / 2 - (foot ? 50 : w / 2 - clamp(tx, -mx, mx) * z > w - 140 ? 130 : 90) / z);
       // not in the yard yet: the truck stays clear of the horn, or a finger going the way of the arrow lands on it
       k = tr.x < b.x - 64 || tr.x > b.x + b.w + 64 || tr.y > b.y + b.h + 64; m = (big ? 210 : 140) / z;
-      tx = clamp(tx, k ? Math.min(0, m - w / z / 2) : -mx, mx); if (k && w / 2 - tx * z < w - 240) m = Math.min(m, 110 / z);   // not over by the horn: lower is fine, so the signs clear the strip
+      tx = clamp(tx, k ? Math.min(0, m - w / z / 2) : -mx, mx); if (k && w / 2 - tx * z < w - 240 && (!big || Math.sin(tr.a || 0) < -0.5)) m = Math.min(m, 110 / z);   // not over by the horn: lower is fine while it faces the doors, so the signs clear the strip
       ty = clamp(ty, k ? Math.min(0, m - room / z / 2) : -low, my);
     }
     k = snap ? 1 : 1 - Math.exp(-dt * 6.5); v.zoom += (z - v.zoom) * k; ox += (tx - ox) * k; oy += (ty - oy) * k;
@@ -3939,7 +3946,7 @@ if (MT.map && MT.rng) root.setTimeout(bit, 0);
 
   // ---------- k.coin ----------
   var COINS = ['penny', 'nickel', 'dime', 'quarter'],
-    COIN = ['Find the {c}.|money', 'You see a {c} in the mud! Go get it.|money', 'The toll man wants a {c}. Go get it.|money|fork gas', 'A {c} fell out of the truck. Go find it!|money', 'The duck feeder takes a {c}. Go get it.|money', 'The baker needs a {c}. Go get it.|money|bakery warehouse', 'Drive to the {c}.|money'];
+    COIN = ['Find the {c}.|money', 'You found a {c} in the mud! Take its sign.|money', 'The toll man wants a {c}. Go get it.|money|fork gas', 'A {c} fell out of the truck. Take its sign.|money', 'The duck feeder takes a {c}. Go get it.|money', 'The baker needs a {c}. Go get it.|money|bakery warehouse', 'Drive to the {c}.|money'];
   var COINLOOK = {penny: ['A penny is the brown coin.', 'A penny is 1 cent. It is the only brown coin.'], nickel: ['A nickel is silver, and its edge is smooth.', 'A nickel is 5 cents. It is bigger than a dime.'],
     dime: ['A dime is silver, and it is tiny.', 'A dime is 10 cents. It is the smallest coin.'], quarter: ['A quarter is silver, and it is big.', 'A quarter is 25 cents. It is the biggest coin here.']};
   add('k.coin', 'K.4', 'money', 'identify U.S. coins by name, including pennies, nickels, dimes, and quarters', function (tier, rng) {
@@ -4579,7 +4586,7 @@ hint2: m ? 'The short hand is between numbers. Use the one it just passed.' : 'T
     for (i = 0; i < v.length; i++) c.push({label: v[i] + ' parts'});
     l = v.length === 2 ? v.join(' or ') : v[0] + ', ' + v[1] + ' or ' + v[2];
     return build(put({data: {parts: v, want: want}, show: k[0] === 'pizza' || k[0] === 'pie' || k[0] === 'cake' ? {p: 'cut', s: 'circle', n: 1, on: 0, even: true} : {p: 'fbar', n: 0, d: 1},
-      hint: 'More friends share one pie. Does your slice grow or shrink?', hint2: 'More parts, smaller pieces. Fewer parts, bigger pieces.'},
+      hint: 'More cuts in one ' + k[0] + '. Does each piece grow or shrink?', hint2: 'More parts, smaller pieces. Fewer parts, bigger pieces.'},
       ['Cut the ' + k[0] + ' in ' + l + ' equal parts. ' + MT.pick(PIECE, rng), k[1], k[2]], {w: want}), {choices: c, answer: v.indexOf(best)});
   });
 })(typeof window !== 'undefined' ? window : global);
@@ -5441,7 +5448,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
     r = pair(tier, c[0], c[1], rng, true); if (rng() < 0.5) r = [r[2], r[3], r[0], r[1]];
     a = r[0]; b = r[2]; x = show(a, r[1]); y = show(b, r[3]); big = a > b ? 0 : 1; p = Math.max(r[1], r[3]); flip = rng() < 0.5 ? 1 : 0;
     return build({data: {vals: [a, b], places: [r[1], r[3]], want: want}, ask: fill(c[2], {a: x, b: y, want: want}),
-      hint: 'A longer number is not always heavier. Check the whole ' + c[5] + ' first, then each spot.', hint2: 'Same length now: ' + show(a, p) + ' and ' + show(b, p) + '. Which one is ' + want + '?'},
+      hint: (String(big ? y : x).length < String(big ? x : y).length ? 'A longer number is not always heavier. ' : '') + 'Check the whole ' + c[5] + ' first, then each spot.', hint2: 'Same length now: ' + show(a, p) + ' and ' + show(b, p) + '. Which one is ' + want + '?'},
       {choices: flip ? [{label: y}, {label: x}] : [{label: x}, {label: y}], answer: (want === 'heavier' ? big : 1 - big) ^ flip}, c[3], c[4]);
   });
 
@@ -5568,15 +5575,15 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
   add('5.price', '5.3(E)', 'money', 'solve for products of decimals to the hundredths, including situations involving money', function (tier, rng) {
     var c, each, n, r, slips, t, o, d, h2;
     if (tier === 4) { c = MT.pick(BIG, rng); each = MT.int(c[0], c[1], rng) * 100 + MT.int(1, 9, rng) * 10; }
-    else { c = MT.pick(tier === 3 ? PRICE : PRICE.concat([FEED]), rng); do { each = MT.int(c[0], c[1], rng); if (tier === 1) each -= each % 5; } while (each % 100 === 0); }
-    do { n = tier === 1 ? MT.int(3, 5, rng) : tier === 2 ? MT.int(6, Math.min(12, c[2]), rng) : MT.int(12, c[2], rng); } while (n > 10 && n % 10 === 0);
+    else { c = MT.pick(tier === 3 ? PRICE : PRICE.concat([FEED]), rng); do { each = MT.int(c[0], c[1], rng); if (tier !== 2) each -= each % 5; } while (each % 100 === 0); }
+    do { n = tier === 1 ? MT.int(3, 5, rng) : tier === 2 ? MT.int(6, Math.min(12, c[2]), rng) : MT.int(12, Math.min(c[2], tier === 3 ? 25 : 36), rng); } while (n > 10 && n % 10 === 0);   // done in the head, at the wheel
     r = each * n; t = Math.floor(n / 10); o = n % 10; d = Math.floor(each / 100) * n * 100;
     slips = [each * (n - 1), each * (n + 1), by(100), by(-100)]; if (each > 100) slips.push(d + each % 100);          // only the dollars got multiplied
     if (n > 10) slips = [each * (t + o), each * t * 10 + each, each * (n - 1), each * (n + 1), by(1000), by(-1000)];   // the tens row not moved over
     h2 = n > 10 ? 'Ten cost ' + F.money(each * 10) + (t > 1 ? ', so ' + t * 10 + ' cost ' + F.money(each * t * 10) : '') + '. Now add ' + o + ' more.' : n === 10 && each < 100 ? 'Ten times ' + each + ' cents is ' + each * 10 + ' cents. 100 cents make a dollar.' : n === 10 ? 'Ten times ' + F.bucks(Math.floor(each / 100)) + ' is ' + F.bucks(d / 100) + '. Ten times ' + each % 100 + ' cents is ' + F.money(each % 100 * 10) + '.' : each > 100 ? n + ' times ' + F.bucks(Math.floor(each / 100)) + ' is ' + F.bucks(d / 100) + '. Now do the cents and add.' : 'Do ' + n + ' times ' + each + ' cents. 100 cents make a dollar.';
     return build({data: {each: each, n: n}, ask: order(c[3], {m: F.money(each), n: n}, c[4], rng),
       hint: n === 10 ? 'Ten of them: the point hops one spot.' : n > 10 ? 'Price ten of them first. Then add on the rest.' : each < 100 ? 'Do it all in cents first. Then trade the cents for dollars.' : 'Whole dollars first. Then put the cents on top.', hint2: h2},
-      numSigns(r, slips, tier === 1 ? 5 : tier === 4 ? 10 : 1, 4, F.money, rng), c[4], c[5]);
+      numSigns(r, slips, tier === 2 ? 1 : tier === 4 ? 10 : 5, 4, F.money, rng), c[4], c[5]);
   });
 
   // ---- 5.times ---- [a lo, a hi, b lo, b hi, words, where, load]
@@ -5606,7 +5613,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
       a = num(c[0], c[1], pa, rng) / P10[pa]; b = MT.int(c[2], c[3], rng); if (b === 10) b = 9;
     } else {
       c = MT.pick(T_TENTH, rng); pa = pb = 1; t = tier === 4 && c[7] || c[2]; c = c.slice(0, 7);
-      a = (tier === 2 ? num(c[0], c[1], 1, rng) : num(c[5], c[6], 1, rng)) / 100; b = tier === 2 ? MT.int(2, 9, rng) : num(1.1, /trailer|steel bar/.test(t) ? 9.9 : 6.9, 1, rng) / 100;
+      a = (tier === 2 ? num(c[0], c[1], 1, rng) : num(c[5], c[6], 1, rng)) / 100; b = tier === 2 ? MT.int(2, 9, rng) : num(1.1, 3.9, 1, rng) / 100;
     }
     p = pa + pb; r = a * b; A = Math.floor(a / TEN[pa]); B = Math.floor(b / TEN[pb]);
     slips = [by(TEN[p]), by(-TEN[p]), by(10), by(-10)]; if (pb || a < TEN[pa]) slips.push(r * 10); if (r % 10 === 0) slips.push(r / 10);   // point one spot off
@@ -5716,7 +5723,7 @@ signs(r, slips, tier === 3 ? 4 : 3, fr, function (x, k, s) { return tier < 3 || 
     } while (bad || s - gap < 40);
     ask = MT.pick(['Take the one cut that makes it come out even.', 'Pick the cut that makes it even to the dollar.', 'Make the one cut that brings it out even.'], rng);
     costs = MT.shuffle(costs, rng); o = MT.shuffle(cuts, rng);
-    for (i = 0; i < n; i++) { rows.push([costs[i].name, F.bucks(costs[i].amt)]); said.push(costs[i].name + ', ' + costs[i].amt + ' dollars.'); ch.push({label: o[i].name + '\nsave ' + F.bucks(o[i].save)}); if (o[i].save === gap) ans = i; }
+    for (i = 0; i < n; i++) { rows.push([costs[i].name, F.bucks(costs[i].amt)]); said.push(costs[i].name + ', ' + costs[i].amt + ' dollars.'); ch.push({label: o[i].name + '\n' + F.bucks(o[i].save) + ' less'}); if (o[i].save === gap) ans = i; }
     return build({data: {income: s - gap, costs: costs, cuts: o}, show: {p: 'list', rows: rows},
       ask: fill(c[1], {m: F.bucks(s - gap)}) + ' ' + ask, say: speak(fill(c[1], {m: F.bucks(s - gap)})) + ' ' + said.join(' ') + ' ' + ask,
       hint: 'Add up the list. How far over the money is it?', hint2: 'The list adds up to ' + F.bucks(s) + '. You only have ' + F.bucks(s - gap) + '. Cut just the extra.'}, {choices: ch, answer: ans}, c[2], 'money');
@@ -5945,19 +5952,20 @@ w    = which way it last moved (1 or -1), for the grown-ups screen; g:1 = a grow
 A ladder rests (left out of the draw, place kept) while even its lowest band is above the kid's usual band.
 Beside them: from (starting band), at (jobs done at the start), last (last two ladders), type (last type asked), bag (turns left this round).
 When the kid picked the place by tapping a truck: tap:1, six = first tries so far, a fresh six each time until 8 jobs are done, and say:1 while jobs
-are read aloud whatever the band. dry = jobs since one with a crate stop. low = bands taken off since (then every job is read aloud), stop:1 = the rest of the job that brought it down doesn't count.
+are read aloud whatever the band (3 jobs, then until sure:1, a six with 3 hits or more). dry = jobs since one with a crate stop. low = bands taken off since (then every job is read aloud), stop:1 = the rest of the job that brought it down doesn't count.
 Others loop over MT.nudge.SKILLS, read with .at() and change with .move(). */
 (function (root) {
 var MT = root.MT = root.MT || {};
 var N = MT.nudge = {SKILLS: ['count', 'number', 'addsub', 'muldiv', 'money', 'frac', 'shape']};
 var MUTE = {'k.find': 1, 'k.coin': 1, 'k.shape': 1, 'k.solid': 1, 'k.more': 1, 'k.bigger': 1, 'k.longer': 1};
 var LOAD = {'k.load': 1, '1.make10': 1, '2.haul': 1, '3.haul': 1, '4.rest': 1, '5.fill': 1, '5.cut': 1};      // the crate jobs
+var PLAIN = {'1.skip': 1, '2.groups': 1};                               // a picture, but not one that carries the job
 var FALL = 3, now = null;                                               // most bands one step down may drop; the state last played
 function bandOf(place) { return place === 'PK' || place === 'K' ? 0 : MT.clamp(parseInt(place, 10) || 0, 0, 5); }
 function mute(s) { var d = MT.save && MT.save.data; return !!MT.say && MT.say.ok === false || !!(s && s.from === 0 && d && d.set && d.set.mute); }
 function wordy(t) {
-var k, i, rng; if (t.wordy !== undefined || !t.make) return !!t.wordy;
-t.wordy = false; rng = MT.rng(7); for (k = 1; k <= t.tiers; k++) for (i = 0; i < 6; i++) if (!t.make(k, rng).show) t.wordy = true;
+var k, rng; if (t.wordy !== undefined || !t.make) return !!t.wordy;
+t.wordy = false; rng = MT.rng(7); for (k = 1; k <= t.tiers && !t.wordy; k++) if (!t.make(k, rng).show) t.wordy = true;   // one each: more would be a hitch on an old tablet
 return t.wordy;
 }
 function voiced(k) { var i; for (i in MUTE) if (MT.math.types[i] && MT.math.types[i].skill === k) return true; return false; }
@@ -5965,7 +5973,7 @@ function isList(v) { return Object.prototype.toString.call(v) === '[object Array
 N.ladder = function (skill, s, words) {
 var o = MT.math.order, l = [], at = {}, i, k, t, m, w; s = s || MT.save && MT.save.data && MT.save.data.skills; m = mute(s); w = m && !words && !!s && s.from === 0;
 for (i = 0; i < o.length; i++) {
-t = MT.math.types[o[i]]; if (!t || t.skill !== skill || (m && MUTE[o[i]]) || (w && wordy(t))) continue;
+t = MT.math.types[o[i]]; if (!t || t.skill !== skill || (m && MUTE[o[i]]) || (w && (PLAIN[o[i]] || wordy(t)))) continue;
 for (k = 1; k <= t.tiers; k++) (at[t.band * 9 + k] = at[t.band * 9 + k] || []).push(o[i]);
 }
 for (i = 0; i < 54; i++) if (at[i]) l.push({band: Math.floor(i / 9), tier: i % 9, types: at[i]});
@@ -6020,7 +6028,7 @@ if (l >= 4 && s.from > 0) {
 n = N.start(s.from < 3 ? 'PK' : String(s.from - 2), 'kid'); n.low = (s.low || 0) + s.from - n.from; n.stop = 1; n.last = s.last || []; n.type = s.type || '';
 for (i = 0; i < N.SKILLS.length; i++) { k = N.SKILLS[i]; a = n[k]; b = s[k]; a.w = -1; if (b.b < a.b || (b.b === a.b && b.t < a.t)) { a.b = b.b; a.t = b.t; } }   // never up
 for (k in s) delete s[k]; for (k in n) s[k] = n[k];
-} else if (l >= 4) delete s.six; else if (s.six.length >= 6) s.six = [];
+} else if (l >= 4) delete s.six; else if (s.six.length >= 6) { s.six = []; s.sure = 1; }
 }
 N.setPlace = function (save, place, by) {
 var fresh = !save.skills || (save.jobs || 0) < 3 || by === 'grownup'; if (fresh && (save.place !== place || !save.skills || by === 'grownup')) save.skills = N.start(place, by);
@@ -6045,10 +6053,14 @@ gather(); if (!ok.length) { for (i = 0; i < names.length; i++) turns(s.bag, pool
 i = ok.length ? MT.pick(ok, rng) : 0; k = s.bag[i]; s.bag.splice(i, 1);      // nothing else to give: the same again
 for (i = 0; i < pool.length; i++) if (pool[i].k === k) return pool[i];
 }
+function crates(s, pool, rng) {
+var l = [], i, k, x; for (i = 0; i < pool.length; i++) { x = pool[i]; for (k in LOAD) if (has(x.l[x.e.r].types, k) && x.k !== s.last[s.last.length - 1]) { l.push(x); break; } }
+if (!l.length) return null; x = MT.pick(l, rng); i = s.bag.indexOf(x.k); if (i >= 0) s.bag.splice(i, 1); return x;
+}
 N.job = function (s, jobs, rng) {
 var o, i, x, mid, pool = [], low = 9, high, rung, types, stops;
 rng = rng || Math.random; jobs = jobs || 0; delete s.stop; if (jobs >= 8) delete s.six; if (!isList(s.last)) s.last = []; if (!isList(s.bag)) s.bag = []; if (!(s.at <= jobs)) s.at = jobs;
-if (s.tap && jobs - s.at < 3) s.say = 1; else delete s.say;
+if (s.tap && (jobs - s.at < 3 || (!s.sure && jobs - s.at < 8))) s.say = 1; else delete s.say;
 o = look(s); mid = open(s, o, jobs); high = top(o, mid);
 for (i = 0; i < o.length; i++) { x = o[i]; if (!x.e.off && !rests(x, mid, high, s) && end(x) >= mid && x.l[x.e.r].band <= Math.max(mid, x.e.b)) pool.push(x); }
 if (mute(s)) for (i = 0; i < o.length; i++) { x = o[i]; if (x.e.b < x.l[0].band && x.l[0].band <= high && voiced(x.k)) { pin(x.e, x.l[0]); delete x.e.off; pool.push(x); } }
@@ -6057,7 +6069,7 @@ for (i = 0; i < o.length; i++) low = Math.min(low, o[i].l[o[i].e.r].band);
 for (i = 0; i < o.length; i++) if (o[i].l[o[i].e.r].band === low) pool.push(o[i]);
 }
 if (!pool.length) return null;
-x = draw(s, pool, rng); rung = x.l[x.e.r]; stops = rng() < 0.4 || (x.e.h.length && !has(x.e.h, 0)) ? 3 : 2;   // on a clean run: the longer job, so they move on sooner
+x = s.dry >= 6 && crates(s, pool, rng) || draw(s, pool, rng); rung = x.l[x.e.r]; stops = rng() < 0.4 || (x.e.h.length && !has(x.e.h, 0)) ? 3 : 2;   // on a clean run: the longer job, so they move on sooner
 types = MT.shuffle(rung.types, rng);
 i = types.indexOf('5.compare'); if (i >= 0 && types.length > 1 && (!jobs || rng() < 0.4)) types.splice(i, 1);
 if (types.length > 1 && types[0] === s.type) types.push(types.shift());
@@ -6375,14 +6387,14 @@ N.spoken = function (band, s) { s = s || now || (MT.save && MT.save.data && MT.s
     gas: 'crates boxes barrels cans bolts parts tools tires oil', fork: 'crates boxes cones logs boards pipes bricks rocks gravel dirt sand stones',
     farm: 'apples pumpkins melons honey hay feed corn eggs milk crates', gravel: 'rocks gravel stones dirt sand bricks crates'};
   var PLACE = {bakery: /\bbak(ery|ers?)\b/i, farm: /\b(farm\w*|barns?)\b/i, gas: /\b(gas|pumps?)\b/i, elsewhere: /\b(stores?|shops?|diner|school|town)\b/i};
-  // One short order for the first stop: "Boxes to the warehouse." Nothing when it would argue with the words: a price, another place's name, or
+  // One short order for the first stop: "Haul boxes to the warehouse." Nothing when it would argue with the words: a price, another place's name, or
   // a tale about the same load told by somebody who isn't there (or who wants it where it's being picked up).
   function order(q, site, id) {
     var c = q && q.cargo, load = q && q.mode === 'load', t, p, home; if (!c || !site || !hasWord(GOES[site.id] || '', c) || /[$\u00a2]/.test(q.ask)) return '';
     if (!load) for (p in PLACE) if (p !== site.id && PLACE[p].test(q.ask)) return '';
     if (id >= 0) { t = TALES[KINDS[Math.floor(id / PER)]][id % PER]; home = HOME[t.charAt(0)]; if (t.charAt(1) === ':' && (load || home && home !== site.id)) return ''; }
     p = site.name.charAt(0).toLowerCase() + site.name.slice(1).toLowerCase(); if (p.indexOf('the ') !== 0) p = 'the ' + p;
-    return load ? 'Pick up ' + c + ' at ' + p + '.' : c.charAt(0).toUpperCase() + c.slice(1) + ' to ' + p + '.';
+    return load ? 'Pick up ' + c + ' at ' + p + '.' : 'Haul ' + c + ' to ' + p + '.';
   }
   // Radio lines go by the job in hand, or where this kid started
   function bandNow() { var n = MT.jobs && MT.jobs.now, p = MT.save && MT.save.data && MT.save.data.place; return n && n.band >= 0 ? n.band : p === 'PK' || p === 'K' ? 0 : p ? +p : 2; }
@@ -6727,7 +6739,7 @@ tries = 0; return send(e);
   }
   function setUp(n) {      // the stop's things as they are before the first bay
     var load = n.q.mode === 'load'; n.phase = 'ask'; n.loaded = 0; n.t = 0; n.bay = -1; n.need = load ? n.q.answer : 0;
-    n.crates = load ? lay(n.site, n.go, n.need + 3 + floor(rng() * 3), rng) : []; hints(n); lastAsk = asked(n.q); front = -1; dumpOn = false;
+    n.crates = load ? lay(n.site, n.go, n.need + 2 + floor(rng() * 6), rng) : []; hints(n); lastAsk = asked(n.q); front = -1; dumpOn = false;
   }
   function hints(n) {      // the hint in force: none, the first, then the second
     var q = n.q, b = n.miss > 1 && q.hint2; n.note = !n.miss ? null : b ? q.hint2 : q.hint;
@@ -6811,7 +6823,7 @@ tries = 0; return send(e);
     on = d && MT.dist(t.x, t.y, d.x, d.y) < d.r;
     if (on && !dumpOn) dumpT = onT = 0; dumpOn = on;
     if (on) onT += dt;      // driving across it costs nothing: be slow on it, or stay
-    if (on && n.loaded && (speed(t) < 120 || onT >= 0.4)) { dumpT -= dt; if (dumpT <= 0) { dumpT += 0.5; tip(n); } }
+    if (on && n.loaded && (speed(t) < 120 || onT >= 0.4)) { dumpT -= dt; if (dumpT <= 0) { dumpT += /* the very first one: time to hear what the circle does */ data().seen && data().seen.tip ? 0.5 : 3; tip(n); } }
   }
   function tip(n) {      // last one on, first one off, back to its own spot
     var i, b = null; for (i = 0; i < n.crates.length; i++) if (n.crates[i].got && (!b || n.crates[i].got > b.got)) b = n.crates[i];
@@ -7075,7 +7087,7 @@ for (i = 0; i < n; i++) tile(top, l[i], s, (W - cols * (w + 10) - 10) / 2 + 10 +
 e = el('div', 'mtg-note', box, sending() ? 'Still sending your gold' : note);
 if (asking) askCard(W, root.innerHeight - 44); if (ring) mark();
 };
-function tabButton(p, t, i, w) { var b = el('button', 'mtg-tab' + (t[0] === tab ? ' on' : ''), p), c = el('canvas', '', b), d, x = el('div', '', b, t[1]); c.width = 96; c.height = 64; c.style.cssText = 'position:absolute;top:3px;width:48px;height:32px;left:' + (w - 54) / 2 + 'px'; x.style.cssText = 'position:absolute;left:0;right:0;bottom:3px;font-size:14px;line-height:16px'; d = c.getContext('2d'); d.scale(2, 2); if (t[0] === 'upgrade') tire(d, 24, 16, 13); else if (t[0] === 'truck') side(d, 6, 4, 36, '#d23b2c'); else if (t[0] === 'paint') { d.fillStyle = '#2f6fc4'; circle(d, 16, 17, 9); d.fillStyle = '#f0bd2c'; circle(d, 31, 11, 7); d.fillStyle = '#d23b2c'; circle(d, 31, 24, 6); } else if (t[0] === 'horn') animal(d, 'beep', 24, 16, 16); else coin(d, 24, 16, 13); b.style.left = (i * w + 3) + 'px'; b.style.width = (w - 6) + 'px'; b.setAttribute('data-tab', t[0]); tap(b, 'tab-' + t[0], function () { tab = t[0]; note = ''; G.render(); }); }
+function tabButton(p, t, i, w) { var b = el('button', 'mtg-tab' + (t[0] === tab ? ' on' : ''), p), c = el('canvas', '', b), d, x = el('div', '', b, t[1]); c.width = 96; c.height = 64; c.style.cssText = 'position:absolute;top:3px;width:48px;height:32px;left:' + (w - 54) / 2 + 'px'; x.style.cssText = 'position:absolute;left:0;right:0;bottom:3px;font-size:' + (root.innerHeight >= 700 ? 18 : 14) + 'px;line-height:16px'; d = c.getContext('2d'); d.scale(2, 2); if (t[0] === 'upgrade') tire(d, 24, 16, 13); else if (t[0] === 'truck') side(d, 6, 4, 36, '#d23b2c'); else if (t[0] === 'paint') { d.fillStyle = '#2f6fc4'; circle(d, 16, 17, 9); d.fillStyle = '#f0bd2c'; circle(d, 31, 11, 7); d.fillStyle = '#d23b2c'; circle(d, 31, 24, 6); } else if (t[0] === 'horn') animal(d, 'beep', 24, 16, 16); else coin(d, 24, 16, 13); b.style.left = (i * w + 3) + 'px'; b.style.width = (w - 6) + 'px'; b.setAttribute('data-tab', t[0]); tap(b, 'tab-' + t[0], function () { tab = t[0]; note = ''; G.render(); }); }
 function tile(p, it, s, x, y, w, h) {
 var c = MT.catalog.can(s, it.id), own = c.why === 'owned', on = own && MT.catalog.using(s, it.id), pend = busy === it.id || s.pend && s.pend.item === it.id, open = c.ok || (c.why === 'gold' && !pend && !stops(it, s, c));
 var b = el('button', 'mtg-tile' + (on ? ' on' : own ? '' : open ? ' can' : ' no'), p), f = Math.max(12, Math.min(Math.max(22, h * 0.065), h * 0.095, w * 0.12)), foot = Math.max(24, f * 1.7), words = h > 118 && it.does !== 'Paint' && it.does !== 'Honk!' && f * 0.84 >= 13, name = h > 72, ph = h - foot - (name ? f * 1.25 : 0) - (words ? f * 1.1 : 0) - 5, cv, d, pr = Math.min(2, root.devicePixelRatio || 1);
@@ -7257,6 +7269,7 @@ I.hold = function (name, on) { held[name] = !!on; };   // the on-screen buttons
 I.finger = function () { return down ? {x: px, y: py} : null; };
 function none() { out.aim = null; out.gas = out.brake = out.steer = 0; out.horn = false; return out; }
 function buttons() { var s = MT.save && MT.save.data; return !!(s && s.set && s.set.ctl === 'buttons'); }
+var startWas = false;
 function pads() {   // a stick points the truck; a trigger turns the stick into a steering wheel
 var l, i, g, x, y, m, gas, back, b;
 if (!padSeen || !root.navigator || !root.navigator.getGamepads) return;
@@ -7264,6 +7277,7 @@ try { l = root.navigator.getGamepads(); } catch (e) { return; }
 for (i = 0; l && i < l.length; i++) {
 g = l[i]; if (!g || !g.axes || g.connected === false) continue; b = g.buttons || [];
 x = g.axes[0] || 0; y = g.axes[1] || 0; m = Math.sqrt(x * x + y * y);
+if (press(b[9]) > 0.5) { if (!startWas) { startWas = true; MT.emit('menu'); return; } } else startWas = false;
 gas = press(b[7]); back = press(b[6]);
 if (press(b[0]) > 0.5 || press(b[2]) > 0.5) out.horn = true;
 if (press(b[14])) x = -1; if (press(b[15])) x = 1; if (press(b[12])) y = -1; if (press(b[13])) y = 1; m = Math.max(m, Math.min(1, Math.sqrt(x * x + y * y)));
@@ -7283,7 +7297,7 @@ for (i = 0; l && i < l.length; i++) {
 g = l[i]; if (!g || !g.axes || g.connected === false) continue; b = g.buttons || []; x = g.axes[0] || 0; y = g.axes[1] || 0;
 if (Math.abs(x) > Math.abs(y)) y = 0; else x = 0;
 if (x < -0.55 || press(b[14]) > 0.5) o.left = true; if (x > 0.55 || press(b[15]) > 0.5) o.right = true; if (y < -0.55 || press(b[12]) > 0.5) o.up = true; if (y > 0.55 || press(b[13]) > 0.5) o.down = true;
-if (press(b[0]) > 0.5) o.ok = true; if (press(b[1]) > 0.5 || press(b[9]) > 0.5) o.back = true;
+if (press(b[0]) > 0.5) o.ok = true; if (press(b[1]) > 0.5 || press(b[9]) > 0.5) o.back = true; if (press(b[9]) > 0.5) startWas = true;
 }
 return o;
 }
@@ -7314,14 +7328,18 @@ out.horn = !!(keys.horn || held.horn);
 out.gas = keys.gas || held.gas ? 1 : 0; out.brake = keys.brake || held.brake ? 1 : 0;
 out.steer = (keys.right || held.right ? 1 : 0) - (keys.left || held.left ? 1 : 0);
 if (down && t && MT.draw && !buttons()) {
+b = MT.hud && MT.hud.arrowAt; if (b && !grip && Math.abs(px - b.x) < 46 && Math.abs(py - b.y) < 46) { aim.a = b.a; aim.p = 0.9; out.aim = aim; pads(); return honk(t); }
 w = MT.draw.toWorld(px, py); b = bay(w, t); if (b) w = b; d = MT.dist(w.x, w.y, t.x, t.y);
 aim.a = Math.atan2(w.y - t.y, w.x - t.x); aim.p = b ? b.p : MT.clamp((d - 40) / 160, 0, 1); out.aim = aim;
 }
 pads();
 }
+return honk(t);
+};
+function honk(t) {
 if (out.horn && !wasHorn) MT.emit('horn', {horn: MT.save && MT.save.data.horn || 'beep', x: t ? t.x : 0, y: t ? t.y : 0});
 wasHorn = out.horn; return out;
-};
+}
 function at(e) { px = e.clientX; py = e.clientY; }
 function mine(list) { var i; for (i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i]; return null; }
 I.init = function (canvas) {
@@ -7337,6 +7355,7 @@ root.addEventListener('mouseup', function () { if (id === null) down = false; })
 root.addEventListener('keydown', function (e) {
 var k = MENU[e.keyCode], g = MT.game;
 if (k && menuUp() && !e.ctrlKey && !e.metaKey && !e.altKey) { if (!e.repeat) pressed[k] = true; e.preventDefault(); return; }   // no click from Enter or Space as well: the board does it
+if (e.keyCode === 27 && !e.repeat && g && !g.paused) { MT.emit('menu'); return; }
 k = CODES[e.keyCode]; if (!k || e.ctrlKey || e.metaKey || e.altKey || !g || g.paused) return;
 keys[k] = true; e.preventDefault();
 });
@@ -7359,7 +7378,7 @@ var MT = root.MT = root.MT || {};
 var H = MT.hud = {open: false}, box = null, el = {}, W = 0, HH = 0, doc = null, PI = Math.PI;
 var line = null, key = '', stripBox = null, cashShown = null, cashKey = '', cashDrawn = null, moved = 0, lastX = null, lastY = 0, slow = 0, start = '', arrowA = null, ctl = '';
 var tale = null, joke = null, next = null, armed = 0, seek = 0, idle = 0, seekA = null, lastSeen = null, hornBox = null, foot = 0;
-var way = 'job', owed = false, visited = false, hush = 0, came = false, many = null;   // hush: seconds since the ask was last heard out
+var way = 'job', owed = false, nagged = false, visited = false, hush = 0, came = false, many = null;   // hush: seconds since the ask was last heard out
 function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 function fill(c, f) { c.fillStyle = f; c.fill(); }
 function poly(c, p, f, s, w) { var i; c.beginPath(); c.moveTo(p[0], p[1]); for (i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); if (f) fill(c, f); if (s) { c.strokeStyle = s; c.lineWidth = w; c.stroke(); } }
@@ -7508,7 +7527,7 @@ show(el.again, voice && !!sayIt); sideW = (voice && sayIt || q ? bs + 8 : 4) + (
 empty(el.pic); tall = stack || maxH - 8;
 if (q && n.q.mode === 'load') { d = Math.min(tall, base ? 92 : 72); picW = d + 18; c = make('div', 'tally', el.pic); px(c, {left: 6, width: d + 6}); if (stack) px(c, {top: Math.round(stack * 0.08), marginTop: 0, bottom: 'auto'}), c.style.transform = 'none'; c.appendChild(H.icon('crate', Math.round(d * 0.5))); make('div', '', c, String(n.loaded)).style.cssText = 'font-size:' + Math.round(d * 0.46) + 'px;line-height:1'; }
 if (q && n.q.show && MT.pics && MT.pics.canvas) {
-s = stack && n.q.show.p === 'list' ? 4 : WIDE[n.q.show.p] || 1.5; d = tall; if (MT.say && MT.say.ok === false) s *= 1.25;
+s = n.q.show.p === 'list' && (stack || !base && W > HH) ? (stack ? 4 : 3) : WIDE[n.q.show.p] || 1.5; d = tall; if (MT.say && MT.say.ok === false) s *= 1.25;
 c = Math.min(d * s, (w - sideW - picW) * (stack ? 0.96 : n.spoken ? 0.62 : 0.5)); try { i = MT.pics.canvas(n.q.show, Math.floor(c), Math.floor(d)); } catch (e) { i = null; }
 if (i) { px(i, {position: 'absolute', left: picW + 4, top: 0}); el.pic.appendChild(i); picW += Math.floor(c) + 6; tall = -1; }
 } else if (!q) { d = Math.min(56, maxH - 12); s = l.pay ? 20 : 0; if (s) { d = Math.min(d, maxH - 34); picW = 74; }   // what the job pays, under the cash
@@ -7525,7 +7544,7 @@ if (q && n.note && lo < 14) {   // hint letters are never under 14: first the pi
 if (stack > 54) { key = ''; strip((share || 0.42) - 0.06); return; }
 el.inner.lastChild.style.fontSize = '14px'; for (s = lo; s > 10 && el.inner.offsetHeight > d; s--) i.style.fontSize = (s - 1) + 'px';
 }
-h = tall < 0 || stack ? Math.min(maxH, stack ? stack + el.inner.offsetHeight + 18 : maxH) : Math.min(maxH, Math.max(el.inner.offsetHeight + 18, sideW > 4 ? bs + (q ? 28 : 12) : 0, q && n.q.mode === 'load' ? (base ? 100 : 80) : 0, !q && l.pay ? 82 : 0));
+h = tall < 0 || stack ? Math.min(maxH, stack ? stack + el.inner.offsetHeight + 18 : maxH) : Math.min(maxH, Math.max(el.inner.offsetHeight + 18, sideW > 4 ? bs + (q ? 28 : 12) : 0, q && n.q.mode === 'load' ? (base ? 100 : 80) : 0, q ? 0 : l.pay ? 82 : bs + 12));
 px(el.strip, {height: h}); px(el.inner, {top: q ? Math.round((h - 8 - stack) / 2) : '50%'});
 d = stack ? stack : h - 8 - (q ? 17 : 0); i = Math.min(bs, d - 2); px(el.again, {width: bs, height: i, right: 3, top: Math.max(1, Math.round((d - i) / 2))}); put(el.again, 'again', i - 12);
 empty(el.dots); show(el.dots, q);
@@ -7567,10 +7586,13 @@ if (MT.grownups && MT.grownups.open) one('grownup', 'Grown-ups', false, function
 make('div', '', p); i = make('button', 'card go', p); i.setAttribute('aria-label', 'Drive'); px(i, {width: 150, height: 78}); i.appendChild(H.icon('drive', 60)); H.tap(i, H.close); list.push(i);
 }
 H.close = function () { if (H.open) settings(false); };
+MT.on('menu', function () { if (box && !H.open && !H.placing && MT.game.state === 'drive' && !MT.game.paused) settings(true); });   // Esc, or Start on a gamepad
 H.hold = function (on) { show(el.wait, on); };
 H.notSaving = function (on) { show(el.note, on); };
 function pop(text) { var p = make('div', 'pop', box, text); if (stripBox) p.style.top = (48 + stripBox.h) + 'px'; setTimeout(function () { if (p.parentNode) p.parentNode.removeChild(p); }, 1800); return p; }
-function payday(cash) { var t = MT.game.truck, q = MT.draw.toScreen(t.x, t.y), p = pop('+' + MT.fmt.bucks(cash)); px(p, {left: MT.clamp(q.x, 90, W - 90) - 90, right: 'auto', width: 180, top: Math.max(stripBox ? 56 + stripBox.h : 56, q.y - 120), textAlign: 'center', fontSize: 56}); }
+var big = null;   // the pay rides along above the truck
+function payday(cash) { big = pop('+' + MT.fmt.bucks(cash)); ride(); }
+function ride() { var t = MT.game.truck, q = MT.draw.toScreen(t.x, t.y), p = big; if (!p.parentNode) { big = null; return; } px(p, {left: MT.clamp(q.x, 90, W - 90) - 90, right: 'auto', width: 180, top: Math.max(stripBox ? 56 + stripBox.h : 56, q.y - 120), textAlign: 'center', fontSize: 56}); }
 function money(dt) {
 var c = data().cash || 0, g = null, k; if (cashShown === null) cashShown = c;
 if (cashShown !== c) { k = (c - cashShown) * Math.min(1, dt * 4); cashShown = Math.abs(c - cashShown) < 2 ? c : cashShown + (k > 0 ? Math.ceil(k) : Math.floor(k)); }
@@ -7580,6 +7602,7 @@ k = cashShown + '|' + g + '|' + W; if (k === cashKey) return; cashKey = k; cashD
 el.cash.textContent = MT.fmt.bucks(Math.round(cashShown)); show(el.gold, g !== null && g !== undefined); show(el.goldPic, g !== null && g !== undefined); el.gold.textContent = g === null || g === undefined ? '' : String(g);
 el.money.style.fontSize = W < 400 ? '16px' : '20px'; show(el.money.firstChild, W >= 360);
 }
+function aimer(x, y, a) { H.arrowAt = {x: x, y: y, a: a}; }
 function arrow(t) {
 var g = MT.jobs && MT.jobs.now ? MT.jobs.goal && MT.jobs.goal() : null, n = MT.jobs && MT.jobs.now, a, p, c, m = 48, top = (stripBox ? 44 + stripBox.h : 44) + 46, low = HH - (foot || H.big + 12) - 12, dx, dy, k, bob;
 if (!g || !MT.draw || n.phase === 'slide' || n.phase === 'load') { show(el.arrow, false); arrowA = null; return; }
@@ -7592,7 +7615,7 @@ show(el.arrow, true); move(el.arrow, p.x, p.y - 52 + bob, PI / 2); arrowA = null
 a = MT.jobs.target() || g; a = Math.atan2(a.y - t.y, a.x - t.x); arrowA = arrowA === null ? a : MT.angle(arrowA + MT.angle(a - arrowA) * 0.18);
 c = MT.draw.toScreen(t.x, t.y); dx = Math.cos(arrowA); dy = Math.sin(arrowA); c.x = MT.clamp(c.x, m, W - m); c.y = MT.clamp(c.y, top, low);
 k = Math.min(dx > 0.001 ? (W - m - c.x) / dx : dx < -0.001 ? (m - c.x) / dx : 1e9, dy > 0.001 ? (low - c.y) / dy : dy < -0.001 ? (top - c.y) / dy : 1e9);
-show(el.arrow, true); move(el.arrow, c.x + dx * (k + bob - 6), c.y + dy * (k + bob - 6), arrowA);
+k = Math.max(90, k + bob - 6); show(el.arrow, true); move(el.arrow, c.x + dx * k, c.y + dy * k, arrowA); aimer(c.x + dx * k, c.y + dy * k, arrowA);   // never on the truck
 }
 var crowded = false, rig = null, maps = {}, steps = null;   // how many tiles of driving from each tile to the nearest pad (or the garage), doors shut and no deep mud: worked out once
 function ends() { return way === 'garage' ? [MT.map.places.garage] : MT.map.boards; }
@@ -7633,7 +7656,7 @@ if (p.x > m && p.x < W - m && p.y > top + 60 && p.y < low) { seekA = null; move(
 a = Math.atan2(g.y - t.y, g.x - t.x); seekA = seekA === null ? a : MT.angle(seekA + MT.angle(a - seekA) * 0.18); dx = Math.cos(seekA); dy = Math.sin(seekA);
 p = MT.draw.toScreen(t.x, t.y); p.x = MT.clamp(p.x, m, W - m); p.y = MT.clamp(p.y, top, low);
 k = Math.min(dx > 0.001 ? (W - m - p.x) / dx : dx < -0.001 ? (m - p.x) / dx : 1e9, dy > 0.001 ? (low - p.y) / dy : dy < -0.001 ? (top - p.y) / dy : 1e9);
-k = Math.max(95, k - 44 + bob); move(el.pad, p.x + dx * k, p.y + dy * k); move(el.padArrow, dx * 50, dy * 50, seekA);
+k = Math.max(95, k - 44 + bob); move(el.pad, p.x + dx * k, p.y + dy * k); move(el.padArrow, dx * 50, dy * 50, seekA); aimer(p.x + dx * (k + 25), p.y + dy * (k + 25), seekA);
 }
 var WANT = 'Want a job? Park on the gold circle!';
 function crowd(n) {
@@ -7652,9 +7675,10 @@ if (!there || came || n.phase !== 'ask') return;
 came = true; if (hush > 6 && reads(n.spoken)) tell((n.q.say || n.q.ask) + (n.sayNote ? ' ' + n.sayNote : ''));
 }
 function tell(text) { hush = -text.length / 13; speak(text); }
+function inYard(n, t) { var y = n.site && n.site.yard; return !!y && asking(n) && t.x > y.x - 64 && t.x < y.x + y.w + 64 && t.y > y.y - 200 && t.y < y.y + y.h + 130; }   // no pointing at a door there
 function finger(t) {
 var p; if (lastX === null) { lastX = t.x; lastY = t.y; } if (moved < 90) { moved += Math.min(20, MT.dist(t.x, t.y, lastX, lastY)); lastX = t.x; lastY = t.y; }
-p = moved < 90 && !H.placing && !H.open && set().ctl !== 'buttons' && MT.game.state === 'drive'; show(el.finger, p); if (!p) return;
+p = moved < 90 && !H.placing && !H.open && set().ctl !== 'buttons' && MT.game.state === 'drive' && !(MT.jobs && MT.jobs.now && inYard(MT.jobs.now, t)); show(el.finger, p); if (!p) return;
 p = MT.draw.toScreen(t.x, t.y); move(el.finger, Math.min(p.x + W * 0.2 + 40, W - 130), Math.min(p.y + 20, HH - 200));
 }
 H.update = function (dt) {
@@ -7669,13 +7693,13 @@ if (joke) { joke.t -= dt; if (joke.t <= 0 || joke.n !== n) joke = null; }
 if (armed > 0) armed -= dt;
 }
 crowd(n); if (!n || n.phase === 'done') armed = 0; show(el.drop, !!n && n.phase !== 'done'); show(el.tip, armed > 0);
-if (g.truck) begun(g.truck); money(dt); show(el.money, g.state !== 'garage'); strip(); if (g.truck && MT.draw) { arrow(g.truck); clipboard(g.truck, dt); finger(g.truck); horn(); }
+if (g.truck) begun(g.truck); money(dt); if (big) ride(); show(el.money, g.state !== 'garage'); strip(); if (g.truck && MT.draw) { H.arrowAt = null; arrow(g.truck); clipboard(g.truck, dt); finger(g.truck); horn(); }
 };
-MT.on('job:start', function (e) { line = next = joke = null; owed = way === 'garage' && seek > 0; seek = 0; start = e.say || e.text || ''; tale = e.text ? {text: (e.who ? e.who + ': ' : '') + e.text, say: start, t: e.order ? 3.2 : 2.5, pic: e.pay ? 'cash' : 'radio', pay: e.pay} : null; if (tale) tale.tap = tale.t - 0.3; });
+MT.on('job:start', function (e) { line = next = joke = null; owed = way === 'garage' && seek > 0 && !nagged; seek = 0; start = e.say || e.text || ''; tale = e.text ? {text: (e.who ? e.who + ': ' : '') + e.text, say: start, t: e.order ? 3.2 : 2.5, pic: e.pay ? 'cash' : 'radio', pay: e.pay} : null; if (tale) tale.tap = tale.t - 0.3; });
 MT.on('job:ask', function (e) { line = next = joke = null; came = false; quiet(); if (reads(e.spoken)) tell((start ? start + ' ' : '') + (e.q.say || e.q.ask)); start = ''; });
 MT.on('job:fresh', function (e) { var n = MT.jobs.now, q = e.q || n && n.q; if (!q) return; quiet(); if (reads(e.spoken || n && n.spoken)) tell((n && n.sayNote ? n.sayNote + ' ' : '') + (q.say || q.ask)); });
 MT.on('press', function (e) { if (tale && stripBox && e.y > 44 && e.y < 44 + stripBox.h && tale.t < tale.tap) tale = null; });
-var TIP = 'That circle takes one crate off.', MANY = 'Too many? Drive on the red circle.';
+var TIP = 'That circle takes one crate off.', MANY = 'Too many! Next time, the red circle takes one off.';
 function firstTime(k) { var d = data(), s = d.seen || (d.seen = {}); if (s[k]) return false; s[k] = 1; if (MT.save && MT.save.touch) MT.save.touch(); return true; }
 MT.on('job:count', function (e) {
 var s = e.n > 0 ? String(e.n) : ''; if (e.tip && firstTime('tip')) { s += (s ? '. ' : '') + TIP; H.line(TIP, TIP, 4, 'crate', true); }
@@ -7685,7 +7709,7 @@ function named(i) { var n = MT.jobs.now, c = n && n.q && n.q.mode === 'pick' && 
 MT.on('job:right', function (e) { var n = MT.jobs.now, s = told('right'); H.line(s.text || 'Load her up!', s.say, 4, 'crate'); quiet(); aloud(n && n.spoken, named(e.i) + (s.say || s.text)); });
 MT.on('job:wrong', function (e) { var s = told('wrong'), n = MT.jobs.now; tale = null; joke = n && n.band >= 2 && s.text ? {text: s.text, say: s.say, t: 1.5, pic: 'splat', n: n} : null; many = e.over && firstTime('many') ? n : null; quiet(); aloud(e.spoken, named(e.i) + (s.say || s.text) + ' ' + (e.say || e.hint || '') + (many ? ' ' + MANY : '')); });
 MT.on('job:paid', function (e) { payday(e.cash);
-var paid = {text: e.text || 'Paid!', say: e.say || e.text || 'Paid!', t: 6, pic: 'cash'}, r = tiresNow(e) || owed && wants() ? told('ready') : null; owed = false; quiet();
+var paid = {text: e.text || 'Paid!', say: e.say || e.text || 'Paid!', t: 6, pic: 'cash'}, r = tiresNow(e) || owed && wants() ? told('ready') : null; nagged = owed; owed = false; quiet();
 if (r && r.text) { H.line(r.text, r.say, 6, 'wrench'); next = paid; aloud(e.spoken || young(), r.say || r.text); point('garage', 15); }      // enough for mud tires: that first, and the way to the garage
 else { line = paid; aloud(e.spoken, paid.say); point('job', 15); }
 });
@@ -7733,13 +7757,13 @@ var WORDS = U.WORDS = {
 };
 var CSS = '.mgu{position:fixed;left:0;top:0;right:0;bottom:0;z-index:60;background:#f4efe4;color:#2b2418;font:16px/1.25 "Trebuchet MS",Verdana,Arial,sans-serif;text-align:left;overflow:hidden;-ms-touch-action:manipulation;touch-action:manipulation}' +
 '.mgu *{-webkit-box-sizing:border-box;box-sizing:border-box}.mgu button{font:inherit;color:inherit;border:0;margin:0;padding:0 6px;min-width:48px;min-height:48px;border-radius:10px;background:#fff;box-shadow:inset 0 0 0 2px #cdbf9f;cursor:pointer;-webkit-tap-highlight-color:transparent;-ms-touch-action:manipulation;touch-action:manipulation}' +
-'.mgu button:active{background:#ffe9a8}.mgu button.on{background:#2f5d3a;color:#fff;box-shadow:none}.mgu button[disabled]{color:#76705f;background:#ebe4d4;box-shadow:none;cursor:default}' +
+'.mgu button:active{background:#ffe9a8}.mgu button.on{background:#2f5d3a;color:#fff;box-shadow:none}.mgu button[disabled]{color:#76705f;background:#ebe4d4;box-shadow:none;cursor:default}.mgu button.on[disabled]{background:#2f5d3a;color:#fff}' +
 '.mgu-head{position:absolute;left:0;right:0;top:0;height:52px;background:#e6dcc4}.mgu-head b{position:absolute;right:104px;top:0;line-height:52px;font-size:18px}.mgu .mgu-done{position:absolute;right:6px;top:2px;width:88px;background:#2f5d3a;color:#fff;box-shadow:none;font-weight:bold}' +
 '.mgu-body{position:absolute;left:0;right:0;top:52px;bottom:0;padding:4px 10px 6px;overflow:auto;-webkit-overflow-scrolling:touch;-ms-touch-action:pan-y;touch-action:pan-y}.mgu-body button{-ms-touch-action:pan-y;touch-action:pan-y}' +
 '.mgu-sum{font-size:16px;line-height:20px;padding:2px 0 4px}.mgu-line{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}.mgu-line small,.mgu-row small,.mgu-foot{font-size:13px;line-height:16px;color:#5d5340}' +
 '.mgu-start button{-webkit-flex:1 1 0;flex:1 1 0;margin-left:4px;font-size:18px;font-weight:bold;min-width:0}.mgu-lab{width:206px;-webkit-flex:none;flex:none}.mgu-lab b,.mgu-lab small{display:block}' +
 '.mgu-row{margin-top:3px;background:#fffaf0;border-radius:10px}.mgu-row .mgu-what{-webkit-flex:1 1 0;flex:1 1 0;min-width:0;text-align:left;background:none;box-shadow:none;padding:1px 4px 1px 8px}.mgu-what span{display:inline-block;vertical-align:middle}' +
-'.mgu-row b{font-size:16px}.mgu-row b,.mgu-row small{display:block}.mgu .mgu-n{width:23%}.mgu .mgu-w small{color:#24588c;text-decoration:underline}.mgu .mgu-w{width:47%;font-size:15px;line-height:17px;padding-right:10px}.mgu .mgu-g{width:30%;font-size:15px;line-height:17px;padding-left:17px;position:relative}' +
+'.mgu-row b{font-size:16px}.mgu-row b,.mgu-row small{display:block}.mgu .mgu-n{width:23%;padding-right:8px;box-sizing:border-box}.mgu .mgu-w small{color:#24588c;text-decoration:underline}.mgu .mgu-w{width:47%;font-size:15px;line-height:17px;padding-right:10px}.mgu .mgu-g{width:30%;font-size:15px;line-height:17px;padding-left:17px;position:relative}' +
 '.mgu-g i{position:absolute;left:0;top:50%;width:11px;height:11px;margin-top:-6px;border-radius:50%;background:#b9ae96}.mgu-g i.good{background:#2e8b3d}.mgu-g i.mid{background:#e0a11b}.mgu-g i.slow{background:#c9542b}' +
 '.mgu-row button.mgu-m{-webkit-flex:none;flex:none;width:76px;margin-left:4px;font-size:15px;font-weight:bold;height:48px}.mgu-row button.mgu-open{width:156px}.mgu-row.far{opacity:1;background:#ece5d6}' +
 '.mgu-past{padding:7px 8px;font-size:15px}.mgu-past b{display:inline}.mgu-set{margin-top:5px}.mgu-set button{-webkit-flex:1 1 0;flex:1 1 0;margin-right:4px;font-size:15px;line-height:17px}.mgu-set button small{display:block;color:inherit}.mgu .mgu-red{color:#8c2413}.mgu-foot{padding-top:5px}.mgu-nopin{font-size:14px;line-height:18px;padding-bottom:4px}' +
@@ -7751,7 +7775,7 @@ var CSS = '.mgu{position:fixed;left:0;top:0;right:0;bottom:0;z-index:60;backgrou
 '.mgu .mgu-hold{position:relative;width:260px;height:84px;font-size:20px;overflow:hidden;-webkit-touch-callout:none;-ms-touch-action:none;touch-action:none}.mgu-hold i{position:absolute;left:0;top:0;bottom:0;width:0;background:#ffd35c}.mgu-hold i.go{width:100%;-webkit-transition:width 3s linear;transition:width 3s linear}.mgu-hold span{position:relative}' +
 '.mgu-toast{position:absolute;left:50%;bottom:10px;width:360px;max-width:94%;margin-left:-180px;background:#2b2418;color:#fff;border-radius:12px;padding:11px 14px;text-align:center;font-weight:bold}' +
 '.mgu.up .mgu-toast{left:3%;margin-left:0;width:94%}.mgu.up .mgu-start{-webkit-flex-wrap:wrap;flex-wrap:wrap}.mgu.up .mgu-lab{width:100%;padding:0 0 3px}.mgu.up .mgu-lab b,.mgu.up .mgu-lab small{display:inline;margin-right:6px}.mgu.up .mgu-start button{margin:0 2px;padding:0;font-size:16px}' +
-'.mgu.up .mgu-what span{display:block;width:100%}.mgu.up .mgu-n b,.mgu.up .mgu-n small{display:inline;margin-right:5px}.mgu.up .mgu-n b{font-size:15px}.mgu.up .mgu-w,.mgu.up .mgu-g{font-size:14px;line-height:16px;padding-right:0}.mgu.up .mgu-w small{display:inline}' +
+'.mgu.up .mgu-what span{display:block;width:100%;padding-right:0}.mgu.up .mgu-n b,.mgu.up .mgu-n small{display:inline;margin-right:5px}.mgu.up .mgu-n b{font-size:15px}.mgu.up .mgu-w,.mgu.up .mgu-g{font-size:14px;line-height:16px;padding-right:0}.mgu.up .mgu-w small{display:inline}' +
 '.mgu.up .mgu-row button.mgu-m{width:58px;font-size:14px;padding:0}.mgu.up .mgu-row button.mgu-open{width:62px}.mgu.up .mgu-set{-webkit-flex-wrap:wrap;flex-wrap:wrap}.mgu.up .mgu-foot{font-size:12px;line-height:15px}.mgu.up .mgu-set button{-webkit-flex:1 1 46%;flex:1 1 46%;margin:0 2px 4px}' +
 '@media (max-height:419px) and (min-width:420px){.mgu-pad{width:auto;max-width:504px}.mgu-pad button{width:-webkit-calc(16.66% - 6px);width:calc(16.66% - 6px);height:50px}.mgu-lock p{margin:3px auto}}' +
 '@media (max-width:379px){.mgu-head b{display:none}.mgu.up .mgu-start button{-webkit-flex:1 1 22%;flex:1 1 22%;margin-bottom:4px}}';   // narrow: the hub's own name tag says who it is
@@ -7790,7 +7814,7 @@ if (!o.sum[0] && a.went) { t = []; for (i = 0; i < l.length; i++) t = t.concat(c
 return o;
 }
 function summary(ps) {
-var d = data(), good = [], slow = [], down = [], b0 = d.place === 'PK' || d.place === 'K' ? 0 : +d.place || 0, i, g = d.gold || {}, t = new Date(), day, used, s; for (i = 0; i < ps.length; i++) if (ps[i].at && ps[i].at.open && !ps[i].at.done) { if (ps[i].go.c === 'good') good.push(ps[i].name); if (ps[i].go.c === 'slow') slow.push(ps[i].name); if (ps[i].at.band < b0 && ps[i].at.went < 0) down.push(ps[i].name); }
+var d = data(), good = [], slow = [], down = [], b0 = d.place === 'PK' || d.place === 'K' ? 0 : +d.place || 0, i, g = d.gold || {}, t = new Date(), day, used, s; for (i = 0; i < ps.length; i++) if (ps[i].at && ps[i].at.open && !ps[i].at.done) { if (ps[i].go.c === 'good') good.push(ps[i].name); if (ps[i].at.band < b0 && ps[i].at.went < 0) down.push(ps[i].name); else if (ps[i].go.c === 'slow') slow.push(ps[i].name); }
 day = t.getFullYear() + '-' + (t.getMonth() < 9 ? '0' : '') + (t.getMonth() + 1) + '-' + (t.getDate() < 10 ? '0' : '') + t.getDate(); used = g.day === day ? g.n || 0 : 0;
 s = [(d.jobs || 0) + (d.jobs === 1 ? ' job done. ' : ' jobs done. ') + (signedIn() ? 'Gold used today: ' + used + ' of ' + (MT.save.GOLD_DAY || 5) + '.' : 'Gold is off: nobody is signed in.'), ''];
 s[1] = !d.place ? 'Pick a starting point, or close this and let them pick a truck.' : (good.length ? 'Going well: ' + good.join(', ') + '. ' : '') + (slow.length ? 'Having a harder time: ' + slow.join(', ') + '. ' : '') + (down.length ? 'Moved to easier jobs: ' + down.join(', ') + '.' : ''); if (!s[1]) s[1] = 'Too soon to say how it\'s going. Look again after a few jobs.'; return s;
@@ -7881,7 +7905,7 @@ if (ready) ps.sort(function (a, c) { return order.indexOf(a.k) - order.indexOf(c
 s = summary(ps); r = el('div', 'mgu-sum', body); el('b', '', r, s[0] + ' '); r.appendChild(doc.createTextNode(s[1] + (guest() ? ' Guest games aren\'t kept.' : '')));
 if (noPin()) el('div', 'mgu-nopin', body, 'No PIN for ' + kid() + ': anyone on this tablet can use their gold.').setAttribute('data-id', 'nopin');
 by = {kid: d.skills && d.skills.low ? 'from their truck, eased to ' + (d.skills.from ? 'grade ' + d.skills.from : 'Pre-K') : 'from the truck they picked', hub: 'from the Family Hub' + (d.skills && d.skills.low ? ', eased to ' + (d.skills.from ? 'grade ' + d.skills.from : 'Pre-K') : ''), grownup: 'picked by a grown-up'}[d.by];
-r = el('div', 'mgu-line mgu-start', body); b = el('div', 'mgu-lab', r); el('b', '', b, 'Starting point (grade)'); el('small', '', b, d.place ? by || '' : 'not picked yet');
+r = el('div', 'mgu-line mgu-start', body); b = el('div', 'mgu-lab', r); el('b', '', b, 'Starting point (grade)'); el('small', '', b, !maySet() ? 'to change it: internet on, and your PIN' : d.place ? by || '' : 'not picked yet');
 PLACES.forEach(function (p) { button(r, p[1], function () { choose(p); }, d.place === p[0] ? 'on' : '', 'place-' + p[0]).disabled = !maySet(); });
 past = [];
 for (i = 0; i < ps.length; i++) if (ps[i].at && ps[i].at.done) past.push(ps[i].name); else row(ps[i]);
@@ -7889,7 +7913,7 @@ if (past.length) { b = el('div', 'mgu-row far mgu-past', body); b.setAttribute('
 r = el('div', 'mgu-line mgu-set', body);
 b = button(r, (small() ? 'Read aloud: ' : 'Read everything aloud: ') + (set.read ? 'on' : 'off'), function () { set.read = !set.read; store(); MT.emit('setting', set); screen(); if (set.read && set.mute) toast('The game\'s sound is off, so nothing will be read. Turn it on with the speaker button.'); }, set.read ? 'on' : '', 'read');
 if (!set.read) el('small', '', b, 'always on for K and 1 jobs');
-b = button(r, 'Drive with: ' + (set.ctl === 'buttons' ? 'buttons' : 'a finger'), function () { set.ctl = set.ctl === 'buttons' ? 'aim' : 'buttons'; store(); MT.emit('setting', set); screen(); }, '', 'ctl'); el('small', '', b, 'tap to switch');
+b = button(r, 'Drive with: ' + (set.ctl === 'buttons' ? 'buttons' : 'ontouchstart' in root || (root.navigator || {}).maxTouchPoints > 0 ? 'a finger' : 'the mouse'), function () { set.ctl = set.ctl === 'buttons' ? 'aim' : 'buttons'; store(); MT.emit('setting', set); screen(); }, '', 'ctl'); el('small', '', b, 'tap to switch');
 voice(button(r, '', hear, '', 'voice'));
 if (mayReset()) button(r, 'Start the game over', over1, 'mgu-red', 'reset');
 s = el('div', 'mgu-foot', body); el('b', '', s, 'What this can\'t tell you: '); s.appendChild(doc.createTextNode('who drove, who helped, why a try missed, or if they guessed by the look of the signs. It isn\'t a report card. "First try" counts every job since the game was started. The game moves each part up and down by itself. Tap a part for the Texas standard.' + (mayReset() ? '' : ' Changing the starting point, Easier, Harder and starting over need the internet and your PIN.')));
